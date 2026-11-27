@@ -46,7 +46,8 @@ export function renderSettlements(main){
   // re-download before Settle/Re-settle re-enables.
   function sigOf(r){
     return state.month + '|' + r.partners.map(p => p.user_id + ':' + p.travel + ':' + p.car + ':' + p.reimburse + ':' + p.total).join(',')
-      + '|t' + r.pools.travelNet + '-' + r.pools.travelExp + '|c' + r.pools.carNet + '-' + r.pools.carExp + '|r' + r.pools.reimburse;
+      + '|t' + r.pools.travelNet + '-' + r.pools.travelExp + '|c' + r.pools.carNet + '-' + r.pools.carExp + '|r' + r.pools.reimburse
+      + '|ci' + r.pools.carryInTravel + ',' + r.pools.carryInCar + '|co' + r.pools.carryOutTravel + ',' + r.pools.carryOutCar;
   }
 
   // months that have any activity, filled from the earliest up to the current month (newest first)
@@ -64,16 +65,40 @@ export function renderSettlements(main){
   }
   const lastMonth = () => { const l = monthsList(); return l[0] || thisMonth(); };
 
+  // Chronological lock: months must be settled oldest-first. Returns the earlier
+  // months (< `month`) that have settle-able activity but no settlement rows yet —
+  // these block settling a later month. Months with only blockers (nothing
+  // recognizable) don't count; already-settled months (even stale) don't either.
+  function earlierUnsettled(month){
+    const settledMonths = new Set((state.data.settlements || []).map(s => s.period_month));
+    const out = [];
+    for (const m of monthsList()){
+      if (m >= month || settledMonths.has(m)) continue;
+      const rr = computeSettlement(state.data, m);
+      if (rr.detail.some(d => d.btype !== 'carry') || rr.partners.some(p => p.total !== 0)) out.push(m);
+    }
+    return out.sort();   // earliest first
+  }
+
   // ---------- render ----------
   function potsCard(r){
-    const travelPot = r.pools.travelNet - r.pools.travelExp, carPot = r.pools.carNet - r.pools.carExp;
-    const total = travelPot + carPot + r.pools.reimburse;
-    const item = (k, v, sub) => '<div><span class="tt-cbsum-k">' + k + '</span><span class="tt-cbsum-v">' + v + '</span>' + (sub ? '<span class="tt-asub" style="display:block;">' + sub + '</span>' : '') + '</div>';
-    return '<div class="tt-cbsum" style="flex-wrap:wrap;">' +
-      item('Travel pot', money(travelPot), 'net ' + money(r.pools.travelNet) + ' − exp ' + money(r.pools.travelExp)) +
-      item('Car pot', money(carPot), 'net ' + money(r.pools.carNet) + ' − exp ' + money(r.pools.carExp)) +
-      item('Reimbursements', money(r.pools.reimburse)) +
-      item('Month total', money(total)) + '</div>';
+    const p = r.pools;
+    const nextL = monthLabel(shiftMonth(state.month, 1));
+    // the pot headline is what's actually DISTRIBUTED this month (a negative pot shows ₹0
+    // and carries its loss forward); sub-line shows net − exp − any carried-in loss.
+    const total = p.travelDist + p.carDist + p.reimburse;
+    const item = (k, v, sub, style) => '<div' + (style ? ' style="' + style + '"' : '') + '><span class="tt-cbsum-k">' + k + '</span><span class="tt-cbsum-v">' + v + '</span>' + (sub ? '<span class="tt-asub" style="display:block;">' + sub + '</span>' : '') + '</div>';
+    const potSub = (net, exp, carryIn) => 'net ' + money(net) + ' − exp ' + money(exp) + (carryIn < 0 ? ' − carried in ' + money(-carryIn) : '');
+    let h = item('Travel pot', money(p.travelDist), potSub(p.travelNet, p.travelExp, p.carryInTravel)) +
+            item('Car pot', money(p.carDist), potSub(p.carNet, p.carExp, p.carryInCar)) +
+            item('Reimbursements', money(p.reimburse));
+    const coT = p.carryOutTravel || 0, coC = p.carryOutCar || 0;
+    if (coT < 0 || coC < 0) {
+      const parts = []; if (coT < 0) parts.push('travel ' + money(coT)); if (coC < 0) parts.push('car ' + money(coC));
+      h += item('Carried to ' + nextL, money(coT + coC), parts.join(' · '), 'color:var(--tt-amber);');
+    }
+    h += item('Month total', money(total));
+    return '<div class="tt-cbsum" style="flex-wrap:wrap;">' + h + '</div>';
   }
   function blockersCard(r){
     if (!r.blockers.length) return '';
@@ -104,9 +129,14 @@ export function renderSettlements(main){
     const anySettled = settledRows.length > 0;
     const anyStale = r.partners.some(p => p.stale);
     // all partners always list now (even ₹0), so gauge "settle-able" by real activity
-    const hasWork = r.detail.length > 0 || r.partners.some(p => p.total !== 0);
+    // carry-forward entries alone (a pure pass-through month, ₹0 to everyone) don't make
+    // a month settle-able — only real recognized activity or a non-zero payout does.
+    const hasWork = r.detail.some(d => d.btype !== 'carry') || r.partners.some(p => p.total !== 0);
     const canDownload = r.partners.length || r.blockers.length || r.detail.length;
     const armed = state.downloadedSig === sigOf(r);   // breakdown downloaded for the current figures
+    // settle-in-order lock: any EARLIER unsettled month (with real work) blocks this one
+    const pending = (!anySettled && hasWork) ? earlierUnsettled(state.month) : [];
+    const orderBlocked = pending.length > 0;
     if (state.confirm) {
       const label = state.confirm === 'settle' ? 'Settle ' + state.month + ' for all partners?'
                   : state.confirm === 'resettle' ? 'Re-settle ' + state.month + '? Replaces the existing snapshot.'
@@ -119,16 +149,23 @@ export function renderSettlements(main){
     if (canDownload) btns += '<button class="tt-btn ghost" id="sb-download"' + (state.pdfBusy ? ' disabled' : '') + '>' + svg(DL_ICON) + (state.pdfBusy ? 'Preparing…' : 'Download detailed breakdown') + '</button>';
     const gate = armed ? '' : ' disabled';
     const gateTip = armed ? '' : ' title="Download the detailed breakdown first to enable settling"';
-    if (!anySettled && hasWork) btns += '<button class="tt-btn prim" id="sb-settle"' + gate + gateTip + '>' + svg(I.check) + 'Settle month</button>';
+    if (!anySettled && hasWork) {
+      const g = (armed && !orderBlocked) ? '' : ' disabled';
+      const tip = orderBlocked ? ' title="Settle ' + esc(monthLabel(pending[0])) + ' first — earlier months must be settled before this one"' : gateTip;
+      btns += '<button class="tt-btn prim" id="sb-settle"' + g + tip + '>' + svg(I.check) + 'Settle month</button>';
+    }
     if (anySettled && anyStale) btns += '<button class="tt-btn prim" id="sb-resettle"' + gate + gateTip + '>' + svg(I.check) + 'Re-settle month</button>';
     if (anySettled) btns += '<button class="tt-btn ghost" id="sb-unsettle">Un-settle month</button>';
     const by = anySettled ? (settledRows.find(s => s.settled_by) || {}).settled_by : null;
     const when = anySettled && settledRows[0].settled_at
       ? '<span class="tt-asub">Settled ' + esc(String(settledRows[0].settled_at).slice(0, 10)) + (by ? ' by ' + esc(by) : '') + '</span>' : '';
-    const hint = (!armed && (hasWork && !anySettled || anySettled && anyStale))
+    const orderHint = orderBlocked
+      ? '<span class="tt-asub" style="color:var(--tt-amber)">Settle <span id="sb-gotoblock" data-goto="' + esc(pending[0]) + '" style="color:var(--tt-terra);cursor:pointer;text-decoration:underline;">' + esc(monthLabel(pending[0])) + '</span> first — months must be settled in order' + (pending.length > 1 ? ' · ' + pending.length + ' earlier months pending' : '') + '.</span>'
+      : '';
+    const hint = (!orderBlocked && !armed && (hasWork && !anySettled || anySettled && anyStale))
       ? '<span class="tt-asub">Download the breakdown to enable settling.</span>' : '';
     const perr = state.pdfErr ? '<span class="tt-asub" style="color:var(--tt-bad)">' + esc(state.pdfErr) + '</span>' : '';
-    return (btns || hint || perr) ? '<div class="tt-factions" style="justify-content:flex-start;align-items:center;gap:12px;flex-wrap:wrap;">' + btns + when + hint + perr + '</div>' : '';
+    return (btns || hint || orderHint || perr) ? '<div class="tt-factions" style="justify-content:flex-start;align-items:center;gap:12px;flex-wrap:wrap;">' + btns + when + hint + orderHint + perr + '</div>' : '';
   }
 
   function render(){
@@ -160,6 +197,7 @@ export function renderSettlements(main){
     const nx = q('#sb-next'); if (nx) nx.addEventListener('click', () => { if (state.month < lastMonth()) { state.month = shiftMonth(state.month, 1); state.confirm = null; state.pdfErr = null; render(); } });
     const dl = q('#sb-download'); if (dl) dl.addEventListener('click', doDownload);
     const s = q('#sb-settle'); if (s) s.addEventListener('click', () => { state.confirm = 'settle'; render(); });
+    const gb = q('#sb-gotoblock'); if (gb) gb.addEventListener('click', () => { const m = gb.getAttribute('data-goto'); if (m){ state.month = m; state.confirm = null; state.pdfErr = null; render(); } });
     const rs = q('#sb-resettle'); if (rs) rs.addEventListener('click', () => { state.confirm = 'resettle'; render(); });
     const us = q('#sb-unsettle'); if (us) us.addEventListener('click', () => { state.confirm = 'unsettle'; render(); });
     const cc = q('#sb-cxcancel'); if (cc) cc.addEventListener('click', () => { state.confirm = null; render(); });
@@ -181,8 +219,12 @@ export function renderSettlements(main){
 
   async function doConfirm(){
     if (state.busy) return;
-    state.busy = true; render();
     const action = state.confirm, month = state.month;
+    // guard: never settle a month ahead of an earlier unsettled one (the button is
+    // already disabled for this, but re-check in case state moved under us)
+    if (action === 'settle') { const pend = earlierUnsettled(month);
+      if (pend.length) { state.confirm = null; state.err = 'Settle ' + monthLabel(pend[0]) + ' first — earlier months must be settled before this one.'; render(); return; } }
+    state.busy = true; render();
     try {
       const existing = monthSettlements();
       if (action === 'unsettle' || action === 'resettle') {

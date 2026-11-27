@@ -1,7 +1,9 @@
 // Expenses screen — a cost is either a Car expense (reduces the car pot) or a
 // Travel/agency expense (reduces the travel pot); the category lives on the
-// expense, not on individual line items. Each is paid by a partner (drives their
-// reimbursement). All straightforward CRUD against /admin/expenses.
+// expense, not on individual line items. A cost is either paid by a partner (who
+// is then reimbursed) or paid straight from the pot (paid_by_user_id = null → no
+// reimbursement, the pot just drops). Pot payer and category stay locked together.
+// All straightforward CRUD against /admin/expenses.
 import { get, post, patch, del } from './api.js';
 import { I, svg } from './icons.js';
 
@@ -26,12 +28,18 @@ export function renderExpenses(main){
       .catch(er => { state.err = er.message || 'Could not load'; render(); });
   }
   const userName = (id) => { const u = state.users.find(x => x.id === id); return u ? u.name : ('#' + id); };
+  // who paid: a partner's name, or the pot it came out of (pot = the category's pot)
+  const payerLabel = (e) => e.paid_by_user_id != null ? (e.paid_by_name || userName(e.paid_by_user_id)) : (e.category === 'agency' ? 'Travel pot' : 'Car pot');
 
   // ---------- form ----------
   const opt = (v, label, sel) => '<option value="' + esc(v) + '"' + (String(sel) === String(v) ? ' selected' : '') + '>' + esc(label) + '</option>';
   function payerOptions(sel){
     const list = state.users.filter(u => u.active || String(u.id) === String(sel));
-    return '<option value="">Select partner…</option>' + list.map(u => opt(u.id, u.name, sel)).join('');
+    return '<option value="">Select payer…</option>' +
+      '<optgroup label="Pay from a pot (no reimbursement)">' +
+        opt('pot:car', 'Car Pot', sel) + opt('pot:agency', 'Travel Pot', sel) +
+      '</optgroup>' +
+      '<optgroup label="Reimburse a partner">' + list.map(u => opt(u.id, u.name, sel)).join('') + '</optgroup>';
   }
   function expenseForm(f){
     return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>' + (f.id ? 'Edit expense' : 'Add expense') + '</h2></div>' +
@@ -53,16 +61,23 @@ export function renderExpenses(main){
   function matches(e){
     const f = state.filters;
     if (f.category && e.category !== f.category) return false;
-    if (f.paid_by && String(e.paid_by_user_id) !== f.paid_by) return false;
+    if (f.paid_by){
+      if (f.paid_by.startsWith('pot:')){
+        const wantCat = f.paid_by === 'pot:agency' ? 'agency' : 'car';
+        if (!(e.paid_by_user_id == null && e.category === wantCat)) return false;
+      } else if (String(e.paid_by_user_id) !== f.paid_by) return false;
+    }
     if (f.month && !String(e.date || '').startsWith(f.month)) return false;
-    if (f.q){ const hay = [e.reason, e.remarks, e.paid_by_name || userName(e.paid_by_user_id), e.date, e.amount, catLabel(e.category)].filter(Boolean).join(' ').toLowerCase();
+    if (f.q){ const hay = [e.reason, e.remarks, payerLabel(e), e.date, e.amount, catLabel(e.category)].filter(Boolean).join(' ').toLowerCase();
       if (!hay.includes(f.q.toLowerCase())) return false; }
     return true;
   }
   function filterBar(){
     const f = state.filters;
     const payers = {}; (state.rows || []).forEach(e => { if (e.paid_by_user_id != null && !payers[e.paid_by_user_id]) payers[e.paid_by_user_id] = e.paid_by_name || userName(e.paid_by_user_id); });
-    const payerOpts = '<option value="">All partners</option>' + Object.keys(payers).map(id => opt(id, payers[id], f.paid_by)).join('');
+    const potCats = new Set((state.rows || []).filter(e => e.paid_by_user_id == null).map(e => e.category));
+    const potOpts = (potCats.has('car') ? opt('pot:car', 'Car Pot', f.paid_by) : '') + (potCats.has('agency') ? opt('pot:agency', 'Travel Pot', f.paid_by) : '');
+    const payerOpts = '<option value="">All payers</option>' + potOpts + Object.keys(payers).map(id => opt(id, payers[id], f.paid_by)).join('');
     const months = [...new Set((state.rows || []).map(e => String(e.date || '').slice(0, 7)).filter(m => /^\d{4}-\d{2}$/.test(m)))].sort().reverse();
     const monthOpts = '<option value="">All months</option>' + months.map(m => opt(m, monthLabel(m), f.month)).join('');
     const anyActive = Object.values(f).some(Boolean);
@@ -81,7 +96,7 @@ export function renderExpenses(main){
     return '<div class="tt-prow">' +
         '<div class="tt-prow-main"><div class="tt-who">' + money(e.amount) +
           ' <span class="tt-type ' + (e.category === 'agency' ? 'travel' : 'car') + '">' + esc(catLabel(e.category)) + '</span></div>' +
-          '<div class="tt-prow-sub">' + esc(e.date || '') + (e.reason ? ' · ' + esc(e.reason) : '') + ' · paid by ' + esc(e.paid_by_name || userName(e.paid_by_user_id)) + '</div>' +
+          '<div class="tt-prow-sub">' + esc(e.date || '') + (e.reason ? ' · ' + esc(e.reason) : '') + ' · ' + (e.paid_by_user_id != null ? 'paid by ' : 'paid from ') + esc(payerLabel(e)) + '</div>' +
           (e.remarks ? '<div class="tt-prow-sub">' + esc(e.remarks) + '</div>' : '') + '</div>' +
         '<div class="tt-prow-side"><div class="tt-prow-acts">' + acts + '</div></div></div>';
   }
@@ -98,7 +113,7 @@ export function renderExpenses(main){
 
   function render(){
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Expenses</h1>' +
-      '<div class="tt-lede">Car or travel costs, each paid by a partner. Car expenses reduce the car pot, travel expenses the travel pot.</div></div>' +
+      '<div class="tt-lede">Car or travel costs — paid by a partner (then reimbursed) or straight from the pot. Car expenses reduce the car pot, travel expenses the travel pot.</div></div>' +
       '<div class="tt-actions"><button class="tt-btn prim" id="ex-add">' + svg(I.plus) + 'Add expense</button></div></div>';
     if (state.form) h += expenseForm(state.form);
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
@@ -119,6 +134,14 @@ export function renderExpenses(main){
     const add = q('#ex-add'); if (add) add.addEventListener('click', () => { state.form = { date: today(), category:'car' }; render(); });
     const cancel = q('#ex-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
     const save = q('#ex-save'); if (save) save.addEventListener('click', doSave);
+    // keep Category locked to the pot when a pot is the payer (pot ↔ category stay in step)
+    const payBy = q('[data-f="paid_by_user_id"]'), catSel = q('[data-f="category"]');
+    if (payBy && catSel){
+      const sync = () => { const v = payBy.value;
+        if (v === 'pot:car' || v === 'pot:agency'){ catSel.value = v === 'pot:agency' ? 'agency' : 'car'; catSel.disabled = true; catSel.title = 'Set by the pot you chose as payer'; }
+        else { catSel.disabled = false; catSel.title = ''; } };
+      payBy.addEventListener('change', sync); sync();
+    }
     main.querySelectorAll('[data-flt]').forEach(el => {
       const ev = (el.tagName === 'SELECT' || el.type === 'month') ? 'change' : 'input';
       el.addEventListener(ev, () => { state.filters[el.getAttribute('data-flt')] = el.value; const c = q('#ex-clear'); if (c) c.disabled = !Object.values(state.filters).some(Boolean); renderList(); });
@@ -128,7 +151,8 @@ export function renderExpenses(main){
   function wireRows(){
     main.querySelectorAll('#ex-list [data-edit]').forEach(b => b.addEventListener('click', () => {
       const e = state.rows.find(x => String(x.id) === b.getAttribute('data-edit'));
-      state.form = { id: e.id, date: e.date || '', amount: e.amount ?? '', category: e.category, reason: e.reason || '', paid_by_user_id: e.paid_by_user_id || '', remarks: e.remarks || '' };
+      state.form = { id: e.id, date: e.date || '', amount: e.amount ?? '', category: e.category, reason: e.reason || '',
+        paid_by_user_id: e.paid_by_user_id != null ? e.paid_by_user_id : ('pot:' + (e.category === 'agency' ? 'agency' : 'car')), remarks: e.remarks || '' };
       state.confirmDel = null; render();
     }));
     main.querySelectorAll('#ex-list [data-del]').forEach(b => b.addEventListener('click', () => { state.confirmDel = Number(b.getAttribute('data-del')); renderList(); }));
@@ -141,9 +165,12 @@ export function renderExpenses(main){
     if (!o.date) { err.textContent = 'Pick a date.'; return; }
     if (num(o.amount) == null || num(o.amount) <= 0) { err.textContent = 'Enter an amount greater than zero.'; return; }
     if (!Number.isInteger(num(o.amount))) { err.textContent = 'Enter a whole rupee amount — no decimals.'; return; }
-    if (!o.paid_by_user_id) { err.textContent = 'Pick the partner who paid.'; return; }
-    const payload = { date: o.date, amount: num(o.amount), category: o.category === 'agency' ? 'agency' : 'car',
-      reason: o.reason || null, paid_by_user_id: Number(o.paid_by_user_id), remarks: (o.remarks || '').trim() || null };
+    if (!o.paid_by_user_id) { err.textContent = 'Pick who paid — a partner, or a pot.'; return; }
+    const potPaid = o.paid_by_user_id === 'pot:car' || o.paid_by_user_id === 'pot:agency';
+    // a pot-paid expense always reduces the pot it was paid from (pot ↔ category locked)
+    const category = potPaid ? (o.paid_by_user_id === 'pot:agency' ? 'agency' : 'car') : (o.category === 'agency' ? 'agency' : 'car');
+    const payload = { date: o.date, amount: num(o.amount), category,
+      reason: o.reason || null, paid_by_user_id: potPaid ? null : Number(o.paid_by_user_id), remarks: (o.remarks || '').trim() || null };
     const id = state.form.id, btn = main.querySelector('#ex-save');
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     (id ? patch('expenses/' + id, payload) : post('expenses', payload))

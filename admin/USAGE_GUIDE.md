@@ -158,7 +158,10 @@ the right the **amount** and the **net** (profit).
 - An expense is a running cost (tax, insurance, service, EMI, fuel refill, VLTD
   recharge, or miscellaneous). It's **either a Car expense or a Travel expense** — that
   decides which pot it comes out of.
-- **Paid by** — the partner who actually paid. They get reimbursed in full.
+- **Paid by** — either the **partner** who actually paid (they get reimbursed in full),
+  or **"Car Pot" / "Travel Pot"** if it was paid straight from the shared pot. Paid from
+  a pot = **nobody is reimbursed**, the pot just shrinks by the amount; picking a pot here
+  locks the Car/Travel choice to match (the pot that pays is the pot that's reduced).
 - The summary line reads **"Car pot −₹X · Travel pot −₹Y"** for whatever you've
   filtered to, so you can see each pot's costs at a glance.
 - ⚠️ The note on the form: **don't** enter a booking's own costs (hotels, commission,
@@ -190,10 +193,15 @@ the right the **amount** and the **net** (profit).
 This is where each month's profit is divided. Pick a month with the dropdown / arrows
 (you can look at future months too).
 
-- **The four totals:**
-  - **Travel pot** — the travel profit to share this month (after travel expenses).
-  - **Car pot** — the car profit to share this month (after car expenses).
-  - **Reimbursements** — money owed back to partners who paid expenses.
+- **The totals:**
+  - **Travel pot** / **Car pot** — the profit that pot **pays out** this month (after its
+    expenses, and after clearing any loss carried in from last month). A pot that lost
+    money this month pays **₹0** and shows **"carried in −₹X"** in its sub-line.
+  - **Reimbursements** — money owed back to partners who paid expenses out of pocket
+    (expenses paid straight from a pot add nothing here — they only shrink the pot).
+  - **Carried to <next month>** (amber, only if a pot lost money) — the loss being carried
+    forward into next month's same pot. Nobody pays in; it's recovered from that pot's
+    future profit. Travel and car carry separately.
   - **Month total** — everything to be paid out this month.
 - **"Not settled this month" (amber box)** — trips that have finished but **aren't ready
   yet** (not fully paid, or a distance trip missing kilometres). They're **not lost** —
@@ -206,6 +214,10 @@ This is where each month's profit is divided. Pick a month with the dropdown / a
     late payment, an edit, or a cancellation). Re-settle it to refresh.
 - **Buttons:** **Settle month** (record everyone's share), **Re-settle month** (refresh
   after a change), **Un-settle month** (undo). Each asks you to confirm.
+- **Settle in order (enforced):** **Settle month** is **disabled** while an **earlier**
+  month that still has something to settle is unsettled. The screen tells you which month
+  to do first and links to it — click the month name to jump there. (Months with only
+  "not ready" bookings don't count, and Re-settle / Un-settle are never blocked.)
 
 ---
 
@@ -284,8 +296,10 @@ This is where each month's profit is divided. Pick a month with the dropdown / a
 ## I. Record an expense
 1. **Expenses → Add expense.**
 2. Set the **date** and **amount**, choose **Car** or **Travel**, pick a **Reason**,
-   and the **Paid by** partner. Save.
-3. The pot totals and that partner's reimbursement update at the next settlement.
+   and set **Paid by** — a partner (reimbursed in full) **or** "Car Pot" / "Travel Pot"
+   (paid from the pot, no reimbursement; this locks the Car/Travel choice to match). Save.
+3. The pot totals update at the next settlement — plus the partner's reimbursement if a
+   partner paid; a pot-paid expense just lowers that pot.
 
 ## J. Settle a month (the monthly payout)
 1. **Settlements** → pick the **month** (settle last month once it's closed and mostly
@@ -294,7 +308,9 @@ This is where each month's profit is divided. Pick a month with the dropdown / a
    bookings aren't ready; chase payments / enter kilometres if you want them included
    this month, otherwise they'll come in later automatically.
 3. Check the **partner table** (each person's Travel + Car + Reimburse = Total).
-4. Click **Settle month** and confirm. Everyone's share is recorded.
+4. Click **Settle month** and confirm. Everyone's share is recorded. (If an **earlier**
+   month still needs settling, this button is **disabled** until you settle that one
+   first — the screen names it and links straight to it.)
 5. If something later changes and the month shows **Needs update**, click **Re-settle
    month** to refresh (the figures will reflect the change). Use **Un-settle month** to
    undo a settlement entirely.

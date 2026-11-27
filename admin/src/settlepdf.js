@@ -34,26 +34,35 @@ export async function buildSettlementDoc(data, month, opts){
   };
 
   // ---- summary pots ----
-  const travelPot = r.pools.travelNet - r.pools.travelExp;
-  const carPot = r.pools.carNet - r.pools.carExp;
-  const total = travelPot + carPot + r.pools.reimburse;
+  // The pot "pays out" is what's actually distributed this month = max(0, net + carried-in);
+  // a negative pot pays ₹0 and its loss carries to next month. Reimbursements always pay.
+  const P = r.pools;
+  const travelPot = P.travelDist, carPot = P.carDist;
+  const total = travelPot + carPot + P.reimburse;
   const potCell = (t, o) => Object.assign({ text: t, fontSize: 8.5 }, o || {});
   const dash = { text: '—', color: PDF.muted, fontSize: 8.5, alignment: 'right' };
+  const ci = (v) => (v < 0 ? potCell(m(v), { alignment: 'right' }) : dash);
   const potsTable = {
     table: {
       headerRows: 1,
-      widths: ['*', 'auto', 'auto', 'auto'],
+      widths: ['*', 'auto', 'auto', 'auto', 'auto'],
       body: [
-        [{ text: 'Pool', style: 'th' }, { text: 'Gross', style: 'th', alignment: 'right' }, { text: 'Expenses', style: 'th', alignment: 'right' }, { text: 'Net', style: 'th', alignment: 'right' }],
-        [potCell('Travel pot', { bold: true }), potCell(m(r.pools.travelNet), { alignment: 'right' }), potCell(m(r.pools.travelExp), { alignment: 'right' }), potCell(m(travelPot), { bold: true, alignment: 'right' })],
-        [potCell('Car pot', { bold: true }), potCell(m(r.pools.carNet), { alignment: 'right' }), potCell(m(r.pools.carExp), { alignment: 'right' }), potCell(m(carPot), { bold: true, alignment: 'right' })],
-        [potCell('Reimbursements', { bold: true }), dash, dash, potCell(m(r.pools.reimburse), { bold: true, alignment: 'right' })],
-        [potCell('Month total', { bold: true, color: PDF.ink }), potCell('', {}), potCell('', {}), potCell(m(total), { bold: true, color: PDF.ink, alignment: 'right' })],
+        [{ text: 'Pool', style: 'th' }, { text: 'Gross', style: 'th', alignment: 'right' }, { text: 'Expenses', style: 'th', alignment: 'right' }, { text: 'Carried in', style: 'th', alignment: 'right' }, { text: 'Pays out', style: 'th', alignment: 'right' }],
+        [potCell('Travel pot', { bold: true }), potCell(m(P.travelNet), { alignment: 'right' }), potCell(m(P.travelExp), { alignment: 'right' }), ci(P.carryInTravel), potCell(m(travelPot), { bold: true, alignment: 'right' })],
+        [potCell('Car pot', { bold: true }), potCell(m(P.carNet), { alignment: 'right' }), potCell(m(P.carExp), { alignment: 'right' }), ci(P.carryInCar), potCell(m(carPot), { bold: true, alignment: 'right' })],
+        [potCell('Reimbursements', { bold: true }), dash, dash, dash, potCell(m(P.reimburse), { bold: true, alignment: 'right' })],
+        [potCell('Month total', { bold: true, color: PDF.ink }), potCell('', {}), potCell('', {}), potCell('', {}), potCell(m(total), { bold: true, color: PDF.ink, alignment: 'right' })],
       ],
     },
     layout: gridLayout(),
     margin: [0, 2, 0, 0],
   };
+  const nextMonthOf = (ymv) => { let [y, mo] = ymv.split('-').map(Number); mo++; if (mo > 12) { mo = 1; y++; } return y + '-' + String(mo).padStart(2, '0'); };
+  const carryNote = (P.carryOutTravel < 0 || P.carryOutCar < 0)
+    ? { text: 'Carried forward to ' + monthLabel(nextMonthOf(month)) + ': '
+        + [P.carryOutTravel < 0 ? 'travel ' + m(P.carryOutTravel) : null, P.carryOutCar < 0 ? 'car ' + m(P.carryOutCar) : null].filter(Boolean).join(', ')
+        + ' — this pot ended negative; the loss is recovered from that pot’s profit next month (nobody pays in).', style: 'note', margin: [0, 4, 0, 0] }
+    : null;
 
   // ---- partner split table ----
   const statusText = (p) => p.settled ? (p.stale ? 'Needs update' : 'Settled') : 'Unsettled';
@@ -75,6 +84,7 @@ export async function buildSettlementDoc(data, month, opts){
   const travelD = r.detail.filter(d => d.btype === 'travel');
   const carD = r.detail.filter(d => d.btype === 'car' || d.btype === 'car-linked');
   const expD = r.detail.filter(d => d.btype === 'expense');
+  const carryD = r.detail.filter(d => d.btype === 'carry');
 
   const refTag = (d) => d.ref + (d.kind === 'reverse' ? '  (cancellation reversal)' : '');
   const block = (lines) => ({ stack: lines.filter(Boolean), margin: [0, 0, 0, 7] });
@@ -93,8 +103,15 @@ export async function buildSettlementDoc(data, month, opts){
 
   const expBlocks = expD.map(d => block([
     { text: [ { text: refTag(d), bold: true, color: PDF.ink }, { text: '   ' + (d.reason || '—') + '  ·  ' + (d.category === 'agency' ? 'travel' : 'car') + ' pot  ·  ' + fmtDate(d.date), color: PDF.muted } ] },
-    { text: 'Amount ' + m(d.amount) + '  (reduces ' + (d.category === 'agency' ? 'travel' : 'car') + ' pot)' + (d.paidBy != null ? '  ·  reimburses ' + nameOf(d.paidBy) + ' ' + m(d.reimburse) : ''), fontSize: 8.5 },
+    { text: 'Amount ' + m(d.amount) + '  (reduces ' + (d.category === 'agency' ? 'travel' : 'car') + ' pot)' + (d.paidBy != null ? '  ·  reimburses ' + nameOf(d.paidBy) + ' ' + m(d.reimburse) : '  ·  paid from the pot (no reimbursement)'), fontSize: 8.5 },
     sharesLine(d.shares),
+  ]));
+
+  const carryBlocks = carryD.map(d => block([
+    { text: [ { text: (d.kind === 'carry-in' ? 'Carried in' : 'Carried out') + '  ·  ' + (d.pool === 'travel' ? 'travel' : 'car') + ' pot', bold: true, color: PDF.ink }, { text: '   ' + m(d.amount), color: PDF.muted } ] },
+    { text: d.kind === 'carry-in'
+        ? 'A loss carried in from the previous month, netted against this pot before it pays out.'
+        : 'This pot ended negative this month; the shortfall carries to next month and is recovered from that pot’s profit (nobody pays in).', style: 'note' },
   ]));
 
   // ---- not-settled ----
@@ -110,6 +127,7 @@ export async function buildSettlementDoc(data, month, opts){
   const content = [];
   content.push({ text: 'Summary', style: 'sectionH' });
   content.push(potsTable);
+  if (carryNote) content.push(carryNote);
   content.push({ text: 'Partner split', style: 'sectionH' });
   content.push(partnerTable);
   content.push({ text: 'This split is equal among each pot’s partners for the month; a booking is recognized the month it becomes fully paid.', style: 'note', margin: [0, 4, 0, 0] });
@@ -118,7 +136,8 @@ export async function buildSettlementDoc(data, month, opts){
   pushGroup(content, 'Travel bookings', travelBlocks);
   pushGroup(content, 'Car bookings', carBlocks);
   pushGroup(content, 'Expenses', expBlocks);
-  if (!travelBlocks.length && !carBlocks.length && !expBlocks.length)
+  pushGroup(content, 'Carry-forward', carryBlocks);
+  if (!travelBlocks.length && !carBlocks.length && !expBlocks.length && !carryBlocks.length)
     content.push({ text: 'No bookings or expenses were recognized this month.', style: 'note' });
 
   content.push({ text: 'Not settled yet', style: 'sectionH' });

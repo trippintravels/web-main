@@ -87,15 +87,24 @@ when they're finished and paid.
 ## 4. Expenses (running costs)
 
 An expense is a running cost (tax, insurance, service, EMI, fuel, etc.). It's tagged as
-either a **Car** or a **Travel** expense, and two things happen in the month it's dated:
+either a **Car** or a **Travel** expense, which decides **which pot it comes out of** —
+shared equally among that pot's partners. Then **who paid** it decides what happens next.
+There are two ways to pay:
 
-1. It **comes out of that pot** — shared equally among that pot's partners.
-2. The partner who **paid** it is **reimbursed in full**.
-
+**① A partner paid it (out of pocket).** The cost comes out of the pot *and* that partner
+is **reimbursed in full**.
 Example: a partner pays ₹3,000 for a car service. The three car-pot partners each bear
-₹1,000, and the partner who paid gets ₹3,000 back. Net effect: the cost is shared
-fairly and the person who fronted the cash is made whole. (Across everyone it balances
-to zero — it's just moving money between partners.)
+₹1,000, and the partner who paid gets ₹3,000 back. Net effect: the cost is shared fairly
+and the person who fronted the cash is made whole. (Across everyone it balances to zero —
+it's just moving money between partners.)
+
+**② Paid straight from the pot** (choose **"Car Pot"** or **"Travel Pot"** under *Paid by*).
+Use this when the money came out of the shared kitty, not anyone's pocket. The cost comes
+out of the pot and **nobody is reimbursed** — so the pot, and that month's payout, is
+simply **smaller** by the full amount.
+Example: ₹3,000 for a car service paid from the car pot. Each of the three car-pot partners
+gets ₹1,000 less this month, and no one is paid back. The ₹3,000 has genuinely left the
+shared pot.
 
 > **Don't double-count:** never log a booking's own costs (hotels, commission, toll,
 > driver) as an expense — they're already inside that booking's profit. Expenses are
@@ -110,13 +119,44 @@ For each month, for each partner:
 1. Take every booking that became **fully paid** that month, and add its profit to the
    right pot (Travel or Car; a trip's fleet car goes to the Car pot).
 2. Subtract that month's **expenses** from the matching pot, and credit each payer their
-   **reimbursement**.
+   **reimbursement** — except expenses **paid from the pot**, which are subtracted with
+   no reimbursement (so they lower the month's total).
 3. **Split each pot equally** among its partners (using the arrangement in force when
    each booking happened).
 4. A partner's payout for the month =
    **their travel share + their car share + anything they're owed back for expenses.**
 
 Everyone's share for the month is recorded together when you press **Settle month**.
+
+> **One month at a time, oldest first.** You can't settle a month until the earlier months
+> that still have something to settle are done — the screen disables **Settle month** and
+> points you to the one to do first. (This keeps every late payment and cancellation
+> landing in the right place.)
+
+---
+
+## 6. When a month loses money (carry-forward)
+
+Most months a pot makes a profit and is shared out. But a pot can **lose money** in a
+month — e.g. a big insurance or EMI bill lands in a quiet month. When that happens:
+
+- **Nobody pays in.** That pot simply pays out **₹0** that month, and the loss is
+  **carried into the next month** of the *same* pot.
+- Next month, the carried-in loss is **taken off that pot's profit first**, and only
+  what's left is shared. If next month is also a loss, the bigger loss carries on again —
+  **a loss is never forgotten**, it keeps rolling until a profitable month clears it.
+- **Travel and car are kept apart.** A car-pot loss is only ever recovered from future
+  **car** profit, never from the travel pot (and vice-versa) — because the two pots can
+  have different partners.
+- **Reimbursements are always paid.** If a partner paid a bill out of pocket, they still
+  get their money back **that** month — only the *shared* loss carries forward.
+
+On the **Settlements** screen a losing month shows the pot paying **₹0**, a **"Carried
+to <next month>"** line in the summary (in amber), and a **Carried-forward** entry in the
+downloadable breakdown. The next month shows **"carried in −₹X"** under that pot.
+
+> This is exactly why months must be settled **oldest-first** (§5): each month's starting
+> point depends on the finalised result of the one before it.
 
 **Fairness on the last rupee.** When a pot doesn't divide evenly (say ₹2,000 among 3
 people), the odd rupees are handed out one at a time, and **which partner gets the odd
