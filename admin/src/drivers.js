@@ -4,6 +4,7 @@
 // (only two docs) reusing the Cars document-row convention.
 import { get, post, patch, del, upload, fetchBlobUrl, deleteFile } from './api.js';
 import { I, svg } from './icons.js';
+import { formModal, syncFormModal } from './formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const daysUntil = (d) => { if (!d) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.ceil((new Date(d) - t) / 864e5); };
@@ -72,17 +73,19 @@ export function renderDrivers(main){
       fileControl(d.key, hasDoc, f[d.docField]) + '</div>';
   }
   function driverForm(f){
-    return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>' + (f.id ? 'Edit driver' : 'Add driver') + '</h2></div>' +
+    const body =
       '<div class="tt-fgrid">' +
         field('Name','name',f.name,'text','Full name') +
         field('Contact','contact',f.contact,'text','10-digit mobile','inputmode="numeric" data-phone') +
         field('Licence no.','licence_no',f.licence_no,'text','DL number') +
       '</div>' +
       '<div class="tt-group"><h3>Documents</h3><span class="rule"></span></div>' +
-      '<div class="tt-card" style="box-shadow:none;border:1px solid var(--tt-line);">' + DOCS.map(docRow).join('') + '</div>' +
+      '<div class="tt-card" style="box-shadow:none;border:1px solid var(--tt-line);">' + DOCS.map(docRow).join('') + '</div>';
+    const footer =
       '<div class="tt-ferr" id="d-ferr"></div>' +
-      '<div class="tt-factions"><button class="tt-btn ghost" id="d-cancel">Cancel</button>' +
-      '<button class="tt-btn prim" id="d-save">' + (f.id ? 'Save driver' : 'Add driver') + '</button></div></div>';
+      '<button class="tt-btn ghost" id="d-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="d-save">' + (f.id ? 'Save driver' : 'Add driver') + '</button>';
+    return formModal({ title: (f.id ? 'Edit driver' : 'Add driver'), body, footer });
   }
 
   // ---------- delete / reassign panel (stacks under the driver's row) ----------
@@ -167,6 +170,7 @@ export function renderDrivers(main){
     const add = q('#d-add'); if (add) add.addEventListener('click', () => { state.form = { name:'', contact:'', licence_no:'' }; state.pf = {}; state.clear = {}; render(); });
     const cancel = q('#d-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
     const save = q('#d-save'); if (save) save.addEventListener('click', doSave);
+    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
     wirePhoneInputs(main);
     main.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
       const d = state.rows.find(x => String(x.id) === b.getAttribute('data-edit'));

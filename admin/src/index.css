@@ -137,6 +137,15 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-group h3{font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:var(--tt-muted); font-weight:650; margin:0; white-space:nowrap;}
 #dash-root .tt-group .rule{height:1px; background:var(--tt-line); flex:1;}
 /* ---- KPI primary ---- */
+/* month switcher above the top-4 cards */
+#dash-root .tt-monthbar{display:flex; align-items:center; gap:10px; margin:0 2px 13px; flex-wrap:wrap;}
+#dash-root .tt-mb-nav{display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-ink-2); border-radius:8px; cursor:pointer; font-size:10px; line-height:1;}
+#dash-root .tt-mb-nav:hover:not(:disabled){border-color:var(--tt-terra); color:var(--tt-terra);}
+#dash-root .tt-mb-nav:disabled{opacity:.35; cursor:default;}
+#dash-root .tt-mb-label{font-family:var(--tt-serif); font-size:15px; font-weight:700; color:var(--tt-ink); min-width:140px; text-align:center;}
+#dash-root .tt-mb-hint{font-size:12px; color:var(--tt-muted);}
+#dash-root .tt-mb-reset{font-size:12px; font-weight:650; color:var(--tt-terra); background:none; border:none; cursor:pointer; padding:4px 2px;}
+#dash-root .tt-mb-reset:hover{text-decoration:underline;}
 #dash-root .tt-primes{display:grid; grid-template-columns:repeat(4,1fr); gap:14px;}
 #dash-root .tt-prime{position:relative; background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r);
   padding:16px 16px 14px; box-shadow:var(--tt-sh); overflow:hidden; transition:box-shadow .18s, transform .18s;}
@@ -210,6 +219,21 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-abtn:disabled{opacity:.42; cursor:default; filter:none;}
 #dash-root .tt-abtn.danger{background:var(--tt-paper); color:var(--tt-bad); border-color:var(--tt-line);}
 #dash-root .tt-abtn.danger:hover{border-color:var(--tt-bad); filter:none;}
+/* amount/date rows inside the payment-confirm modal (which now uses the shared .tt-fm shell) */
+#dash-root .tt-dconfirm-rows{display:flex; flex-direction:column; gap:1px; background:var(--tt-line); border:1px solid var(--tt-line); border-radius:var(--tt-r-sm); overflow:hidden; margin-bottom:4px;}
+#dash-root .tt-dconfirm-rows>div{display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding:10px 12px; background:var(--tt-cream);}
+#dash-root .tt-dconfirm-rows span{color:var(--tt-muted); font-size:13px;}
+#dash-root .tt-dconfirm-rows b{color:var(--tt-ink); font-size:13px; font-weight:650; text-align:right;}
+/* booking-PDF field picker rows (shown inside the shared .tt-fm shell) */
+#dash-root .tt-pdfsec{padding:8px 0;}
+#dash-root .tt-pdfsec + .tt-pdfsec{border-top:1px solid var(--tt-line-2);}
+#dash-root .tt-pdfsec-h{display:flex; align-items:center; gap:8px; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--tt-muted); font-weight:700; margin:4px 0 6px; cursor:pointer;}
+#dash-root .tt-pdfrow{display:grid; grid-template-columns:18px 1fr auto; align-items:baseline; gap:9px; padding:5px 6px; border-radius:8px; cursor:pointer;}
+#dash-root .tt-pdfrow:hover{background:var(--tt-cream);}
+#dash-root .tt-pdfrow input, #dash-root .tt-pdfsec-h input{width:15px; height:15px; accent-color:var(--tt-terra); cursor:pointer; margin:0;}
+#dash-root .tt-pdfk{font-size:13px; color:var(--tt-ink); font-weight:600;}
+#dash-root .tt-pdfv{font-size:12.5px; color:var(--tt-muted); text-align:right; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+#dash-root .tt-pdferr{min-height:16px; font-size:12.5px; color:var(--tt-bad); margin:4px 2px 0;}
 #dash-root .tt-delpanel{width:100%; margin:2px 0 10px; padding:14px 16px; border:1px solid var(--tt-bad); border-radius:12px; background:var(--tt-cream); display:flex; flex-direction:column; gap:10px;}
 #dash-root .tt-delpanel-hd{font-family:var(--tt-serif); font-size:16px; color:var(--tt-ink);}
 #dash-root .tt-delpanel-list{margin:0; padding-left:18px; font-size:13px; color:var(--tt-ink-2); display:flex; flex-direction:column; gap:3px;}
@@ -230,6 +254,11 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-fbar .tt-field input, #dash-root .tt-fbar .tt-field select{width:158px; max-width:100%;}
 #dash-root .tt-fbar .tt-fltwide input{width:230px;}
 #dash-root .tt-fmorebtn{align-self:flex-end;}
+/* Sort-by direction toggle (sits beside the Sort-by select, leftmost in the filter bar) */
+#dash-root .tt-fbar .tt-sortby select{width:132px;}
+#dash-root .tt-sortdir{align-self:flex-end; flex:0 0 auto; width:38px; height:38px; display:inline-flex; align-items:center; justify-content:center; border:1px solid var(--tt-line); border-radius:9px; background:var(--tt-paper); color:var(--tt-ink-2); cursor:pointer; font-size:12px; line-height:1;}
+#dash-root .tt-sortdir:hover{border-color:var(--tt-terra); color:var(--tt-terra);}
+#dash-root .tt-sortdir:focus-visible{outline:2px solid var(--tt-terra); outline-offset:1px;}
 /* enquiries: status pills replace the filter bar — click to filter, colored per status */
 #dash-root .enq-pills{display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px;}
 #dash-root .enq-pill{font-family:inherit; cursor:pointer; display:inline-flex; align-items:center; gap:7px;
@@ -375,3 +404,29 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 /* settlements: even vertical rhythm between the stacked summary bars */
 #dash-root .sb-stack{display:flex; flex-direction:column; gap:16px;}
 #dash-root .sb-stack > *{margin-top:0; margin-bottom:0;}
+
+/* ---- shared form modal (desktop dialog / mobile bottom drawer); see formmodal.js ---- */
+html.tt-fm-lock, html.tt-fm-lock body{overflow:hidden;}
+#dash-root .tt-fm-ov{position:fixed; inset:0; z-index:58; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(20,28,46,.42); backdrop-filter:blur(2px);}
+#dash-root .tt-fm{display:flex; flex-direction:column; width:100%; max-width:620px; max-height:90vh; background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r); box-shadow:var(--tt-sh-lift); overflow:hidden; animation:tt-fm-pop .16s ease-out;}
+#dash-root .tt-fm-grab{display:none;}
+#dash-root .tt-fm-hd{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:16px 18px; border-bottom:1px solid var(--tt-line); flex:0 0 auto;}
+#dash-root .tt-fm-hd h2{font-family:var(--tt-serif); font-size:18px; font-weight:600; color:var(--tt-ink); margin:0;}
+#dash-root .tt-fm-x{display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:none; background:transparent; color:var(--tt-muted); border-radius:9px; cursor:pointer; transition:background .12s, color .12s;}
+#dash-root .tt-fm-x:hover{background:var(--tt-cream-2); color:var(--tt-ink);}
+#dash-root .tt-fm-bd{padding:18px; overflow-y:auto; flex:1 1 auto; -webkit-overflow-scrolling:touch;}
+#dash-root .tt-fm-bd .tt-fgrid{margin-top:0;}
+#dash-root .tt-fm-ft{display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:14px 18px; border-top:1px solid var(--tt-line); flex:0 0 auto; background:var(--tt-paper);}
+#dash-root .tt-fm-ft .tt-ferr{margin:0 auto 0 0; text-align:left;}
+#dash-root .tt-fm-lead{font-size:13px; color:var(--tt-ink-2); line-height:1.5; margin:0 0 14px;}
+#dash-root .tt-fm-bd > .tt-pdfsec:first-of-type{padding-top:0;}
+@keyframes tt-fm-pop{from{opacity:0; transform:translateY(8px) scale(.985);} to{opacity:1; transform:none;}}
+
+@media (max-width:640px){
+  #dash-root .tt-fm-ov{align-items:flex-end; padding:0;}
+  #dash-root .tt-fm{max-width:none; max-height:92vh; border-radius:18px 18px 0 0; border-bottom:none; animation:tt-fm-up .22s cubic-bezier(.2,.7,.2,1);}
+  #dash-root .tt-fm-grab{display:block; width:40px; height:4px; border-radius:3px; background:var(--tt-line); margin:8px auto 0; flex:0 0 auto; cursor:grab;}
+  #dash-root .tt-fm-hd{padding:10px 16px 14px; touch-action:none;}
+  #dash-root .tt-fm-ft{padding:12px 16px calc(12px + env(safe-area-inset-bottom));}
+  @keyframes tt-fm-up{from{transform:translateY(100%);} to{transform:translateY(0);}}
+}

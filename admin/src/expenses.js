@@ -6,6 +6,9 @@
 // All straightforward CRUD against /admin/expenses.
 import { get, post, patch, del } from './api.js';
 import { I, svg } from './icons.js';
+import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from './sortui.js';
+import { formModal, syncFormModal } from './formmodal.js';
+const SORT_KEYS = { date: e => [e.date || ''], amount: e => e.amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const money = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
@@ -19,7 +22,7 @@ const catLabel = (c) => CATS[c] || c;
 
 export function renderExpenses(main){
   const state = { rows: null, users: [], err: null, form: null, confirmDel: null,
-                  filters: { q:'', category:'', paid_by:'', month:'' } };
+                  filters: { q:'', category:'', paid_by:'', month:'' }, sort: DEFAULT_SORT() };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -42,7 +45,7 @@ export function renderExpenses(main){
       '<optgroup label="Reimburse a partner">' + list.map(u => opt(u.id, u.name, sel)).join('') + '</optgroup>';
   }
   function expenseForm(f){
-    return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>' + (f.id ? 'Edit expense' : 'Add expense') + '</h2></div>' +
+    const body =
       '<div class="tt-fgrid">' +
         '<label class="tt-field"><span>Date</span><input type="date" data-f="date" value="' + esc(f.date || today()) + '"></label>' +
         '<label class="tt-field"><span>Amount</span><input type="number" min="0" step="1" inputmode="numeric" data-f="amount" value="' + esc(f.amount == null ? '' : f.amount) + '" placeholder="₹"></label>' +
@@ -51,10 +54,12 @@ export function renderExpenses(main){
         '<label class="tt-field"><span>Paid by</span><select data-f="paid_by_user_id">' + payerOptions(f.paid_by_user_id) + '</select></label>' +
         '<label class="tt-field"><span>Remarks</span><input type="text" data-f="remarks" value="' + esc(f.remarks || '') + '" placeholder="Notes"></label>' +
       '</div>' +
-      '<div class="tt-exnote">' + svg(I.doc, 'tt-exnote-ic') + '<span>Record only overhead/operational costs here (tax, insurance, service, EMI, fuel…). Don’t re-enter a booking’s own cost-except-car, commission, toll or driver cost — those are already deducted inside that booking’s net.</span></div>' +
+      '<div class="tt-exnote">' + svg(I.doc, 'tt-exnote-ic') + '<span>Record only overhead/operational costs here (tax, insurance, service, EMI, fuel…). Don’t re-enter a booking’s own cost-except-car, commission, toll or driver cost — those are already deducted inside that booking’s net.</span></div>';
+    const footer =
       '<div class="tt-ferr" id="ex-ferr"></div>' +
-      '<div class="tt-factions"><button class="tt-btn ghost" id="ex-cancel">Cancel</button>' +
-      '<button class="tt-btn prim" id="ex-save">' + (f.id ? 'Save' : 'Add expense') + '</button></div></div>';
+      '<button class="tt-btn ghost" id="ex-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="ex-save">' + (f.id ? 'Save' : 'Add expense') + '</button>';
+    return formModal({ title: (f.id ? 'Edit expense' : 'Add expense'), body, footer });
   }
 
   // ---------- filters + list ----------
@@ -82,6 +87,7 @@ export function renderExpenses(main){
     const monthOpts = '<option value="">All months</option>' + months.map(m => opt(m, monthLabel(m), f.month)).join('');
     const anyActive = Object.values(f).some(Boolean);
     const items =
+      sortField(SORT_OPTS, state.sort) +
       '<label class="tt-field"><span>Category</span><select data-flt="category"><option value="">All</option>' + opt('car','Car',f.category) + opt('agency','Travel',f.category) + '</select></label>' +
       '<label class="tt-field"><span>Paid by</span><select data-flt="paid_by">' + payerOpts + '</select></label>' +
       '<label class="tt-field"><span>Month</span><select data-flt="month">' + monthOpts + '</select></label>' +
@@ -102,7 +108,7 @@ export function renderExpenses(main){
   }
   function renderList(){
     const list = main.querySelector('#ex-list'); if (!list) return;
-    const rows = state.rows.filter(matches);
+    const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const car = rows.filter(e => e.category !== 'agency').reduce((s, e) => s + (e.amount||0), 0);
     const agency = rows.filter(e => e.category === 'agency').reduce((s, e) => s + (e.amount||0), 0);
     const cnt = main.querySelector('#ex-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' expense' : ' expenses') + ')';
@@ -146,7 +152,9 @@ export function renderExpenses(main){
       const ev = (el.tagName === 'SELECT' || el.type === 'month') ? 'change' : 'input';
       el.addEventListener(ev, () => { state.filters[el.getAttribute('data-flt')] = el.value; const c = q('#ex-clear'); if (c) c.disabled = !Object.values(state.filters).some(Boolean); renderList(); });
     });
+    wireSort(main, state.sort, renderList);
     const clr = q('#ex-clear'); if (clr) clr.addEventListener('click', () => { state.filters = { q:'', category:'', paid_by:'', month:'' }; render(); });
+    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
   }
   function wireRows(){
     main.querySelectorAll('#ex-list [data-edit]').forEach(b => b.addEventListener('click', () => {

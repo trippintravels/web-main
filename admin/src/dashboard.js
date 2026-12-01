@@ -4,6 +4,7 @@
 import { get, post, patch } from './api.js';
 import { computeD } from './dashlib.js';
 import { I, svg } from './icons.js';
+import { openModal } from './formmodal.js';
 
 const DASH_MAIN = `
       <div class="tt-loader" id="tt-loader"><div class="tt-spin"></div><div class="tt-loadtxt">brewing...</div></div>
@@ -19,6 +20,7 @@ const DASH_MAIN = `
       </div>
 
       <div class="tt-group"><h3>Operations</h3><span class="rule"></span></div>
+      <div class="tt-monthbar" id="month-bar"></div>
       <div class="tt-primes" id="primes"></div>
 
       <div class="tt-group"><h3>Fleet, people &amp; money</h3><span class="rule"></span></div>
@@ -80,7 +82,7 @@ var root = document.getElementById('dash-root'); if(!root) return;
   function money(n){ return '₹'+n.toLocaleString('en-IN'); }
 
   /* ---------- live data (computed from the API) ---------- */
-  var D = null, pendingTotal = 0, pendingCount = 0;
+  var D = null, rawData = null, pendingTotal = 0, pendingCount = 0;
   function todayISO(){ return new Date().toISOString().slice(0,10); }
 
   /* ---------- sidebar ---------- */
@@ -102,6 +104,25 @@ var root = document.getElementById('dash-root'); if(!root) return;
         +'<div class="tt-num">'+m.value+'</div>'
         +'<div class="tt-meta"><span class="tt-sub">'+m.sub+'</span><span class="tt-delta '+m.dir+'">'+arrow(m.dir)+' '+m.delta+'</span></div></div>';
     }).join('');
+  }
+  // month switcher for the top-4 cards only (lower stats + charts stay live/current)
+  function buildMonthBar(){
+    var pm = D.primeMonth, el = $('month-bar'); if(!pm || !el) return;
+    el.innerHTML = ''
+      +'<button class="tt-mb-nav" id="mb-prev"'+(pm.prev?'':' disabled')+' aria-label="Previous month">◀</button>'
+      +'<span class="tt-mb-label">'+pm.label+'</span>'
+      +'<button class="tt-mb-nav" id="mb-next"'+(pm.next?'':' disabled')+' aria-label="Next month">▶</button>'
+      +(pm.isCurrent ? '<span class="tt-mb-hint">Showing this month</span>'
+                     : '<button class="tt-mb-reset" id="mb-now">Back to this month</button>');
+    var p=$('mb-prev'); if(p && pm.prev) p.addEventListener('click', function(){ setMonth(pm.prev); });
+    var nx=$('mb-next'); if(nx && pm.next) nx.addEventListener('click', function(){ setMonth(pm.next); });
+    var nw=$('mb-now'); if(nw) nw.addEventListener('click', function(){ setMonth(pm.current); });
+  }
+  // recompute the primes for a different month from cached data (no refetch); the rest of D is untouched
+  function setMonth(key){
+    var nd = computeD(rawData, key);
+    D.primes = nd.primes; D.primeMonth = nd.primeMonth;
+    buildPrimes(); buildMonthBar();
   }
   function buildStats(){
     $('stats').innerHTML = D.stats.map(function(s){
@@ -169,8 +190,35 @@ var root = document.getElementById('dash-root'); if(!root) return;
     return 'dashboard';
   }
 
-  async function resolveReceived(id){
+  // the action-centre "Received remaining" button writes a payment in one click, so
+  // guard it behind a confirm pop-up (an accidental click once recorded a stray ₹200).
+  // doReceive holds the actual write; only an explicit Confirm reaches it.
+  function resolveReceived(id){
     var a=find(id); if(!a) return;
+    confirmReceive(a);
+  }
+  function bookingLabel(a){ return a.t.indexOf('—')>=0 ? a.t.split('—')[1].trim() : a.t; }
+  function confirmReceive(a){
+    var dateLabel=new Date().toLocaleDateString('en-IN',{ day:'numeric', month:'short', year:'numeric' });
+    var body=''
+      +'<p class="tt-fm-lead">This adds a new entry to the <b>Payments</b> ledger. Please confirm the details before recording.</p>'
+      +'<div class="tt-dconfirm-rows">'
+        +'<div><span>Booking</span><b>'+bookingLabel(a)+'</b></div>'
+        +'<div><span>Amount</span><b>'+money(a.act.amt)+'</b></div>'
+        +'<div><span>Received on</span><b>'+dateLabel+'</b></div>'
+      +'</div>';
+    var footer=''
+      +'<button type="button" class="tt-btn ghost" data-dcf="cancel">Cancel</button>'
+      +'<button type="button" class="tt-btn prim" data-dcf="ok">Confirm &amp; record</button>';
+    // same shared modal shell as the forms/PDF prompt (desktop dialog, mobile drawer)
+    var modal=openModal({ title:'Record this payment?', body:body, footer:footer });
+    var ov=modal.el;
+    ov.querySelector('[data-dcf="cancel"]').addEventListener('click', modal.close);
+    ov.querySelector('[data-dcf="ok"]').addEventListener('click', function(){ modal.close(); doReceive(a); });
+    var c=ov.querySelector('[data-dcf="cancel"]'); if(c) c.focus();                         // safe default so a stray Enter cancels
+  }
+  async function doReceive(a){
+    var id=a.id;
     var payload={ amount:a.act.amt, received_on:todayISO() };
     payload[(a.act.bt==='car'?'car_booking_id':'travel_booking_id')]=a.act.bid;
     try{ await post('payments', payload); }
@@ -179,7 +227,7 @@ var root = document.getElementById('dash-root'); if(!root) return;
     var pv=$('stat-pending-v'), ph=$('stat-pending-h');
     if(pv) pv.textContent=money(pendingTotal); if(ph) ph.textContent=pendingCount+' bookings';
     markDone(id, 'Payment settled · '+money(a.act.amt)+' received');
-    toast(money(a.act.amt)+' marked received — '+a.t.split('—')[1].trim(), true);
+    toast(money(a.act.amt)+' marked received — '+bookingLabel(a), true);
   }
   function promptDistance(id, btn){
     var wrap=btn.parentNode;
@@ -301,13 +349,15 @@ var root = document.getElementById('dash-root'); if(!root) return;
   /* ---------- init ---------- */
   try{
     var res = await Promise.all(['travel-bookings','car-bookings','cars','drivers','users','payments'].map(function(p){ return get(p); }));
-    D = computeD({ travel:res[0].data, car:res[1].data, cars:res[2].data, drivers:res[3].data, users:res[4].data, payments:res[5].data });
+    rawData = { travel:res[0].data, car:res[1].data, cars:res[2].data, drivers:res[3].data, users:res[4].data, payments:res[5].data };
+    D = computeD(rawData);
     pendingTotal = D._pendingTotal; pendingCount = D._pendingCount;
   }catch(e){
     var _ld=$('tt-loader'); if(_ld) _ld.innerHTML='<div class="tt-loadtxt">Could not load — '+(e&&e.message||e)+'</div>';
     return;
   }
   buildPrimes();
+  buildMonthBar();
   buildStats();
   $('lede').innerHTML = dateStr()+' · <b>'+D.actions.length+' items</b> need action · <b>'+money(pendingTotal)+'</b> pending across '+pendingCount+' bookings.';
   renderAC();

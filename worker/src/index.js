@@ -273,7 +273,9 @@ async function insertRow2(env, table, data) {
 __name(insertRow2, "insertRow");
 var EXP_COLS = ["date", "amount", "reason", "category", "paid_by_user_id", "remarks"];
 async function createExpense(env, input) {
-  for (const r of ["date", "amount", "category", "paid_by_user_id"])
+  // paid_by_user_id is NOT required: NULL = paid straight from the category's pot
+  // (no partner reimbursement). date/amount/category remain mandatory.
+  for (const r of ["date", "amount", "category"])
     if (input == null || input[r] == null) return json2({ error: `missing_${r}` }, 400);
   try {
     return json2({ data: await insertRow2(env, "expenses", pick2(input, EXP_COLS)) }, 201);

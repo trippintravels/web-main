@@ -5,6 +5,7 @@
 // docs live as a JSON array in cars.extra_docs: [{label, key, expiry}].
 import { get, post, patch, upload, fetchBlobUrl, deleteFile } from './api.js';
 import { I, svg } from './icons.js';
+import { formModal, syncFormModal } from './formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const daysUntil = (d) => { if (!d) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.ceil((new Date(d) - t) / 864e5); };
@@ -61,14 +62,17 @@ export function renderCars(main){
       state.makes.map(mk => '<option' + (mk === f.make ? ' selected' : '') + '>' + esc(mk) + '</option>').join('');
     const modelOpts = '<option value="">' + (f.make ? 'Select model…' : 'Pick a make first') + '</option>' +
       state.models.map(m => '<option value="' + m.id + '"' + (String(m.id) === String(f.model_id) ? ' selected' : '') + '>' + esc(m.model) + '</option>').join('');
-    return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>' + (f.id ? 'Edit car' : 'Add car') + '</h2></div>' +
+    const body =
       '<div class="tt-fgrid">' +
         '<label class="tt-field"><span>Make</span><select data-f="make">' + makeOpts + '</select></label>' +
         '<label class="tt-field"><span>Model</span><select data-f="model_id">' + modelOpts + '</select></label>' +
         '<label class="tt-field"><span>Registration no.</span><input type="text" data-f="registration_no" value="' + esc(f.registration_no || '') + '" placeholder="WB73U8875"></label>' +
-      '</div><div class="tt-ferr" id="c-ferr"></div>' +
-      '<div class="tt-factions"><button class="tt-btn ghost" id="c-cancel">Cancel</button>' +
-      '<button class="tt-btn prim" id="c-save">' + (f.id ? 'Save car' : 'Add car') + '</button></div></div>';
+      '</div>';
+    const footer =
+      '<div class="tt-ferr" id="c-ferr"></div>' +
+      '<button class="tt-btn ghost" id="c-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="c-save">' + (f.id ? 'Save car' : 'Add car') + '</button>';
+    return formModal({ title: (f.id ? 'Edit car' : 'Add car'), body, footer });
   }
 
   // ---------- documents panel ----------
@@ -192,6 +196,7 @@ export function renderCars(main){
       try { img.src = imgCache[k] || (imgCache[k] = await fetchBlobUrl(k)); }
       catch (_) { const ph = document.createElement('div'); ph.className = 'tt-carthumb ph'; ph.innerHTML = svg(CAR_GLYPH); img.replaceWith(ph); }
     });
+    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
   }
 
   function doSaveCar(){

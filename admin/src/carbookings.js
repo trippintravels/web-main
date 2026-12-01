@@ -5,6 +5,10 @@
 // Travel-origin rows take NO payments and only expose trip-end fields for edit.
 import { get, post, patch } from './api.js';
 import { I, svg } from './icons.js';
+import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from './sortui.js';
+import { promptBookingPdf } from './bookingpdf.js';
+import { formModal, syncFormModal } from './formmodal.js';
+const SORT_KEYS = { date: c => [c.start_date || c.end_date || '', c.end_date || c.start_date || ''], amount: c => carAmount(c) };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const money = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
@@ -36,7 +40,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const emptyFilters = () => ({ q:'', car:'', driver:'', duty:'', origin:'', pricing:'', status:'', from:'', to:'' });
 
 export function renderCarBookings(main){
-  const state = { rows: null, cars: [], drivers: [], err: null, form: null, cancelId: null, filters: emptyFilters(), expanded: false };
+  const state = { rows: null, cars: [], drivers: [], err: null, form: null, cancelId: null, filters: emptyFilters(), sort: DEFAULT_SORT(), expanded: false };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -92,9 +96,9 @@ export function renderCarBookings(main){
       '<div><span class="tt-cbsum-k">Amount</span><span class="tt-cbsum-v" id="cb-amount">' + (amt == null ? 'Pending' : money(amt)) + '</span></div>' +
       '<div><span class="tt-cbsum-k">Net</span><span class="tt-cbsum-v" id="cb-net">' + (net == null ? 'Pending' : money(net)) + '</span></div></div>';
 
-    return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>' +
-        (f.id ? (travel ? 'Trip details · ' + esc(f.display_id || '') : 'Edit car booking') : 'New car booking') + '</h2>' +
-        (travel ? '<span class="tt-type travel">Travel ' + esc(f.display_id || '') + '</span>' : '') + '</div>' +
+    const title = (f.id ? (travel ? 'Trip details · ' + esc(f.display_id || '') : 'Edit car booking') : 'New car booking') +
+        (travel ? ' <span class="tt-type travel">Travel ' + esc(f.display_id || '') + '</span>' : '');
+    const body =
       (travel ? '<div class="tt-asub" style="margin-bottom:10px;">This booking belongs to a travel booking — core details are set there. You can fill trip-end figures and the driver here. It takes no customer payments.</div>' : '') +
       '<div class="tt-fgrid">' +
         fsel('Car', 'car_id', carOptions(f.car_id, f), travel) +
@@ -121,10 +125,12 @@ export function renderCarBookings(main){
           fin('Advance received', 'advance', f.advance, { type:'number', ph:'₹' }) +
           fin('Advance date', 'advance_date', f.advance_date || today(), { type:'date' }) +
         '</div>') +
-      '<div class="tt-fgrid" style="margin-top:12px;">' + fin('Remarks', 'remarks', f.remarks, { ph:'Notes' }) + '</div>' +
+      '<div class="tt-fgrid" style="margin-top:12px;">' + fin('Remarks', 'remarks', f.remarks, { ph:'Notes' }) + '</div>';
+    const footer =
       '<div class="tt-ferr" id="cb-ferr"></div>' +
-      '<div class="tt-factions"><button class="tt-btn ghost" id="cb-cancel">Cancel</button>' +
-      '<button class="tt-btn prim" id="cb-save">' + (f.id ? 'Save' : 'Create booking') + '</button></div></div>';
+      '<button class="tt-btn ghost" id="cb-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="cb-save">' + (f.id ? 'Save' : 'Create booking') + '</button>';
+    return formModal({ title, body, footer });
   }
 
   function cancelPanel(c){
@@ -179,7 +185,7 @@ export function renderCarBookings(main){
     const hiddenActive = ['q', 'car', 'driver', 'pricing', 'origin'].filter(k => f[k]).length;
     const anyActive = Object.values(f).some(Boolean);
     // one wrapping line: always date range + status + duty; the rest flow in when expanded
-    let items = ctrl.from + ctrl.to + ctrl.status + ctrl.duty;
+    let items = sortField(SORT_OPTS, state.sort) + ctrl.from + ctrl.to + ctrl.status + ctrl.duty;
     if (state.expanded) items += ctrl.q + ctrl.car + ctrl.driver + ctrl.pricing + ctrl.origin;
     items += '<button class="tt-abtn soft tt-fmorebtn" id="cb-expand">' + (state.expanded ? 'Fewer filters' : 'More filters' + (hiddenActive ? ' (' + hiddenActive + ')' : '')) + '</button>';
     items += '<button class="tt-abtn soft tt-fmorebtn" id="cb-clear"' + (anyActive ? '' : ' disabled') + '>Reset filters</button>';
@@ -216,7 +222,8 @@ export function renderCarBookings(main){
       ? '<div class="tt-cbamt-v pend">Pending</div>'
       : '<div class="tt-cbamt-v">' + money(amt) + '</div>' +
         (net == null || net === amt ? '' : '<div class="tt-cbamt-net">net ' + money(net) + '</div>');
-    let actBtns = '<button class="tt-abtn soft" data-edit="' + c.id + '">' + (travel ? 'Trip details' : 'Edit') + '</button>';
+    let actBtns = (travel ? '' : '<button class="tt-abtn soft" data-pdf="' + c.id + '" title="Download booking PDF">PDF</button>')
+      + '<button class="tt-abtn soft" data-edit="' + c.id + '">' + (travel ? 'Trip details' : 'Edit') + '</button>';
     if (!travel) actBtns += cancelled
       ? '<button class="tt-abtn soft" data-restore="' + c.id + '">Restore</button>'
       : '<button class="tt-abtn danger" data-cancel="' + c.id + '">Cancel</button>';
@@ -235,7 +242,7 @@ export function renderCarBookings(main){
   }
   function renderList(){
     const list = main.querySelector('#cb-list'); if (!list) return;
-    const rows = state.rows.filter(matches);
+    const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const cnt = main.querySelector('#cb-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' booking' : ' bookings') + ')';
     list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="tt-empty">No bookings match these filters.</div>';
     wireRows();
@@ -256,22 +263,34 @@ export function renderCarBookings(main){
     if (n) n.textContent = net == null ? 'Pending' : money(net);
   }
 
-  // keep an end date from falling before its start: the native min/max bound the
-  // picker, and a start pushed past the end drags the end along. JS doSave still
-  // enforces it (a typed value can dodge the picker).
+  // keep an end date from falling before its start. The range is published as a
+  // per-field _bound provider that wirePickers applies to the native min/max ONLY
+  // while the picker is open — never while idle/typing, because a live min/max makes
+  // Chromium/Edge wipe the day+month the instant a keyboard user starts the year.
+  // A start pushed past the end still drags the end along, and doSave re-checks.
   function wireDatePair(startName, endName){
-    const sd = main.querySelector('.tt-card [data-f="' + startName + '"]');
-    const ed = main.querySelector('.tt-card [data-f="' + endName + '"]');
+    const sd = main.querySelector('.tt-fm [data-f="' + startName + '"]');
+    const ed = main.querySelector('.tt-fm [data-f="' + endName + '"]');
     if (!sd || !ed) return;
-    const sync = () => { ed.min = sd.value || ''; sd.max = ed.value || ''; };
-    sync();
-    sd.addEventListener('change', () => { if (sd.value && ed.value && ed.value < sd.value) ed.value = sd.value; sync(); updatePreview(); });
-    ed.addEventListener('change', sync);
+    sd._bound = () => ({ max: ed.value || '' });
+    ed._bound = () => ({ min: sd.value || '' });
+    sd.addEventListener('change', () => { if (sd.value && ed.value && ed.value < sd.value) ed.value = sd.value; updatePreview(); });
+    ed.addEventListener('change', updatePreview);
   }
-  // clicking anywhere on a date field opens the picker (nicer than hunting the tiny glyph)
+  // clicking anywhere on a date field opens the picker (nicer than hunting the tiny glyph).
+  // Bounds (if any) are set just-in-time for the picker and stripped again the moment the
+  // field is typed into or left, so keyboard entry is never constrained (see wireDatePair).
   function wirePickers(){
-    main.querySelectorAll('.tt-card input[type="date"]:not(:disabled)').forEach(el =>
-      el.addEventListener('click', () => { try { el.showPicker && el.showPicker(); } catch (_) {} }));
+    main.querySelectorAll('.tt-fm input[type="date"]:not(:disabled)').forEach(el => {
+      const clear = () => { el.removeAttribute('min'); el.removeAttribute('max'); };
+      el.addEventListener('keydown', clear);
+      el.addEventListener('blur', clear);
+      el.addEventListener('click', () => {
+        const b = el._bound ? el._bound() : {};
+        ['min', 'max'].forEach(k => { if (b[k]) el.setAttribute(k, b[k]); else el.removeAttribute(k); });
+        try { el.showPicker && el.showPicker(); } catch (_) {}
+      });
+    });
   }
   // filter From/To is a range too: bound the pickers so it can't be reversed. It's only a
   // filter (a reversed range just matches nothing), so this nudges — it never blocks.
@@ -292,7 +311,7 @@ export function renderCarBookings(main){
     const cancel = q('#cb-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
     const save = q('#cb-save'); if (save) save.addEventListener('click', doSave);
     const pt = q('[data-f="pricing_type"]'); if (pt) pt.addEventListener('change', () => { syncForm(); state.form.pricing_type = pt.value; render(); });
-    main.querySelectorAll('.tt-card [data-f]').forEach(i => i.addEventListener('input', updatePreview));
+    main.querySelectorAll('.tt-fm [data-f]').forEach(i => i.addEventListener('input', updatePreview));
     wireDatePair('start_date', 'end_date');
     wirePickers();
     wirePhoneInputs(main);
@@ -306,11 +325,14 @@ export function renderCarBookings(main){
       });
     });
     wireFilterRange();
+    wireSort(main, state.sort, renderList);
     const clr = q('#cb-clear'); if (clr) clr.addEventListener('click', () => { state.filters = emptyFilters(); render(); });
     const exp = q('#cb-expand'); if (exp) exp.addEventListener('click', () => { state.expanded = !state.expanded; render(); });
+    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
   }
   // row actions — re-wired every time the list re-renders
   function wireRows(){
+    main.querySelectorAll('#cb-list [data-pdf]').forEach(b => b.addEventListener('click', () => promptBookingPdf('car', Number(b.getAttribute('data-pdf')), { cars: state.cars, drivers: state.drivers, direct: true })));
     main.querySelectorAll('#cb-list [data-edit]').forEach(b => b.addEventListener('click', () => {
       const c = state.rows.find(x => String(x.id) === b.getAttribute('data-edit'));
       state.form = Object.assign({}, c); state.cancelId = null; render();
@@ -379,15 +401,24 @@ export function renderCarBookings(main){
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     const adv = num(f.advance);
     const finish = () => { state.form = null; load(); };
+    // travel-origin rows are internal fleet rows (customer holds the travel booking's PDF) — no prompt.
+    // Otherwise close the booking modal first, then offer the PDF in the SAME modal shell (no
+    // stacking); the list reloads when that prompt closes.
+    const afterSave = (bid) => {
+      if (travel) { finish(); return; }
+      state.form = null; render();
+      promptBookingPdf('car', bid, { cars: state.cars, drivers: state.drivers, onClose: load });
+    };
     const fail = (e) => { err.textContent = (e && e.data && (e.data.detail || e.data.error)) || e.message || 'Could not save';
       if (btn) { btn.disabled = false; btn.textContent = id ? 'Save' : 'Create booking'; } };
-    if (id) { patch('car-bookings/' + id, payload).then(finish).catch(fail); return; }
+    if (id) { patch('car-bookings/' + id, payload).then(() => afterSave(id)).catch(fail); return; }
     // new booking: create it, then (optionally) record the advance as a payment
     post('car-bookings', payload)
-      .then(res => (adv && adv > 0)
-        ? post('payments', { car_booking_id: res.data.id, amount: adv, received_on: f.advance_date || today(), note: 'Advance' })
-        : null)
-      .then(finish).catch(fail);
+      .then(res => { const nid = res.data.id;
+        return (adv && adv > 0)
+          ? post('payments', { car_booking_id: nid, amount: adv, received_on: f.advance_date || today(), note: 'Advance' }).then(() => nid)
+          : nid; })
+      .then(nid => afterSave(nid)).catch(fail);
   }
 
   load();

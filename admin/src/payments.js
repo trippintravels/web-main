@@ -4,6 +4,9 @@
 // take no payments (the customer pays the travel booking), so they're excluded.
 import { get, post, del } from './api.js';
 import { I, svg } from './icons.js';
+import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from './sortui.js';
+import { formModal, syncFormModal } from './formmodal.js';
+const SORT_KEYS = { date: p => [p.received_on || ''], amount: p => p.amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const money = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
@@ -16,7 +19,7 @@ function carAmount(c){
 }
 
 export function renderPayments(main){
-  const state = { travel: null, carb: [], rows: [], err: null, form: null, confirmDel: null, q: '' };
+  const state = { travel: null, carb: [], rows: [], err: null, form: null, confirmDel: null, q: '', sort: DEFAULT_SORT() };
 
   function load(){
     state.travel = null; state.err = null; render();
@@ -60,7 +63,7 @@ export function renderPayments(main){
                      : '<span class="tt-asub">Outstanding <b>' + money(pend) + '</b></span> <button class="tt-abtn soft" id="pm-full" type="button">Pay full</button>';
   }
   function paymentForm(f){
-    return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>Record payment</h2></div>' +
+    const body =
       '<div class="tt-fgrid">' +
         '<label class="tt-field"><span>Against</span><select data-pf="type"><option value="travel"' + (f.type !== 'car' ? ' selected' : '') + '>Travel booking</option><option value="car"' + (f.type === 'car' ? ' selected' : '') + '>Car booking</option></select></label>' +
         '<label class="tt-field"><span>Booking</span><select data-pf="booking_id">' + bookingOptions(f.type, f.booking_id) + '</select></label>' +
@@ -68,10 +71,12 @@ export function renderPayments(main){
         '<label class="tt-field"><span>Received on</span><input type="date" data-pf="received_on" value="' + esc(f.received_on || today()) + '"></label>' +
         '<label class="tt-field"><span>Note</span><input type="text" data-pf="note" value="' + esc(f.note || '') + '" placeholder="e.g. advance, UPI"></label>' +
       '</div>' +
-      '<div class="tt-pmhint" id="pm-hint">' + pendingHint(f) + '</div>' +
+      '<div class="tt-pmhint" id="pm-hint">' + pendingHint(f) + '</div>';
+    const footer =
       '<div class="tt-ferr" id="pm-ferr"></div>' +
-      '<div class="tt-factions"><button class="tt-btn ghost" id="pm-cancel">Cancel</button>' +
-      '<button class="tt-btn prim" id="pm-save">Record payment</button></div></div>';
+      '<button class="tt-btn ghost" id="pm-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="pm-save">Record payment</button>';
+    return formModal({ title: 'Record payment', body, footer });
   }
 
   // ---------- list ----------
@@ -98,7 +103,7 @@ export function renderPayments(main){
   }
   function renderList(){
     const list = main.querySelector('#pm-list'); if (!list) return;
-    const rows = state.rows.filter(matches);
+    const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const cnt = main.querySelector('#pm-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' payment' : ' payments') + ')';
     list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="tt-empty">No payments' + (state.q ? ' match your search' : ' yet') + '.</div>';
     wireRows();
@@ -114,7 +119,7 @@ export function renderPayments(main){
     else if (!state.travel) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else {
       h += '<div class="tt-cbfilters"><div class="tt-fhdr">Payments <span class="tt-asub" id="pm-count"></span></div>' +
-        '<div class="tt-fbar"><label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-pq value="' + esc(state.q) + '" placeholder="booking, note, date, amount…"></label></div></div>' +
+        '<div class="tt-fbar">' + sortField(SORT_OPTS, state.sort) + '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-pq value="' + esc(state.q) + '" placeholder="booking, note, date, amount…"></label></div></div>' +
         '<div class="tt-card"><div class="tt-plist" id="pm-list"></div></div>';
     }
     main.innerHTML = h;
@@ -144,6 +149,8 @@ export function renderPayments(main){
       const pend = b ? pendingOf(state.form.type, b) : null; if (pend > 0) { state.form.amount = pend; const a = q('[data-pf="amount"]'); if (a) a.value = pend; }
     });
     const sq = q('[data-pq]'); if (sq) sq.addEventListener('input', () => { state.q = sq.value; renderList(); });
+    wireSort(main, state.sort, renderList);
+    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
   }
   function wireRows(){
     main.querySelectorAll('#pm-list [data-del]').forEach(b => b.addEventListener('click', () => { state.confirmDel = Number(b.getAttribute('data-del')); renderList(); }));

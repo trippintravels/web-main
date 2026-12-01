@@ -3,6 +3,7 @@
 // effective-dated version (past bookings keep the split in force at their time).
 import { get, post, patch } from './api.js';
 import { I, svg } from './icons.js';
+import { formModal, syncFormModal } from './formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -40,11 +41,12 @@ export function renderPartners(main){
     return '<label class="tt-field"><span>' + label + '</span><input type="' + type + '" data-f="' + name + '" value="' + esc(val || '') + '"' + (attrs ? ' ' + attrs : '') + '></label>';
   }
   function partnerForm(f){
-    return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>' + (f.id ? 'Edit partner' : 'New partner') + '</h2></div>' +
-      '<div class="tt-fgrid">' + field('Name','name',f.name,'text') + field('Email','email',f.email,'email') + field('Phone','phone',f.phone,'text','inputmode="numeric" data-phone placeholder="10-digit mobile"') + '</div>' +
+    const body = '<div class="tt-fgrid">' + field('Name','name',f.name,'text') + field('Email','email',f.email,'email') + field('Phone','phone',f.phone,'text','inputmode="numeric" data-phone placeholder="10-digit mobile"') + '</div>';
+    const footer =
       '<div class="tt-ferr" id="p-ferr"></div>' +
-      '<div class="tt-factions"><button class="tt-btn ghost" id="p-cancel">Cancel</button>' +
-      '<button class="tt-btn prim" id="p-save">' + (f.id ? 'Save changes' : 'Add partner') + '</button></div></div>';
+      '<button class="tt-btn ghost" id="p-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="p-save">' + (f.id ? 'Save changes' : 'Add partner') + '</button>';
+    return formModal({ title: (f.id ? 'Edit partner' : 'New partner'), body, footer });
   }
 
   // ---------- split cards + editor + history ----------
@@ -63,13 +65,15 @@ export function renderPartners(main){
     const cur = new Set((v ? v.members : []).map(m => m.user_id));
     const checks = activePartners().map(u =>
       '<label class="tt-check"><input type="checkbox" data-pid="' + u.id + '"' + (cur.has(u.id) ? ' checked' : '') + '>' + esc(u.name) + '</label>').join('');
-    return '<div class="tt-card" style="margin:4px 0 14px;"><div class="tt-cardhd"><h2>' + streamLabel(stream) + ' split</h2></div>' +
+    const body =
       '<div class="tt-asub" style="margin-bottom:12px;">Pick the partners who share this revenue equally. Saving creates a new version from the effective date — past bookings keep their existing split.</div>' +
       '<div class="tt-checks">' + (checks || '<span class="tt-asub">Add active partners first.</span>') + '</div>' +
-      '<label class="tt-field" style="max-width:240px;margin-top:14px;"><span>Effective from <span class="tt-hint">(today or later)</span></span><input type="date" id="sf-date" value="' + today() + '" min="' + today() + '"></label>' +
+      '<label class="tt-field" style="max-width:240px;margin-top:14px;"><span>Effective from <span class="tt-hint">(today or later)</span></span><input type="date" id="sf-date" value="' + today() + '" min="' + today() + '"></label>';
+    const footer =
       '<div class="tt-ferr" id="sf-err"></div>' +
-      '<div class="tt-factions"><button class="tt-btn ghost" id="sf-cancel">Cancel</button>' +
-      '<button class="tt-btn prim" id="sf-save" data-stream="' + stream + '">Save split</button></div></div>';
+      '<button class="tt-btn ghost" id="sf-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="sf-save" data-stream="' + stream + '">Save split</button>';
+    return formModal({ title: streamLabel(stream) + ' split', body, footer });
   }
   function splitHistory(){
     const vs = (state.splits || []).slice().sort((a, b) =>
@@ -128,20 +132,22 @@ export function renderPartners(main){
 
   function wire(){
     const q = (s) => main.querySelector(s);
-    const add = q('#p-add'); if (add) add.addEventListener('click', () => { state.form = { name:'', email:'', phone:'' }; render(); });
+    const add = q('#p-add'); if (add) add.addEventListener('click', () => { state.form = { name:'', email:'', phone:'' }; state.splitForm = null; render(); });
     const cancel = q('#p-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
     const save = q('#p-save'); if (save) save.addEventListener('click', doSave);
     wirePhoneInputs(main);
     main.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
       const u = state.rows.find(x => String(x.id) === b.getAttribute('data-edit'));
-      state.form = { id: u.id, name: u.name, email: u.email, phone: u.phone || '' }; render();
+      state.form = { id: u.id, name: u.name, email: u.email, phone: u.phone || '' }; state.splitForm = null; render();
     }));
     main.querySelectorAll('[data-toggle]').forEach(b => b.addEventListener('click', () => {
       b.disabled = true; patch('users/' + b.getAttribute('data-toggle'), { active: Number(b.getAttribute('data-to')) }).then(load).catch(load);
     }));
-    main.querySelectorAll('[data-splitedit]').forEach(b => b.addEventListener('click', () => { state.splitForm = b.getAttribute('data-splitedit'); render(); }));
+    main.querySelectorAll('[data-splitedit]').forEach(b => b.addEventListener('click', () => { state.splitForm = b.getAttribute('data-splitedit'); state.form = null; render(); }));
     const sfc = q('#sf-cancel'); if (sfc) sfc.addEventListener('click', () => { state.splitForm = null; render(); });
     const sfs = q('#sf-save'); if (sfs) sfs.addEventListener('click', doSaveSplit);
+    // one modal at a time (partner form OR split editor); either close clears both
+    syncFormModal(main, { onClose: () => { state.form = null; state.splitForm = null; render(); } });
   }
 
   function doSave(){

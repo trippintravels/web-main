@@ -13,7 +13,7 @@ const monthLabel = (ym) => { const [y, m] = ym.split('-'); return MONTHS[Number(
 // pdfmake's bundled Roboto. en-IN grouping.
 const m = (n) => (n < 0 ? '-Rs ' : 'Rs ') + Math.abs(Math.round(n || 0)).toLocaleString('en-IN');
 const fmtDate = (s) => { if (!s) return ''; const x = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s)); return x ? (Number(x[3]) + ' ' + SHORT[Number(x[2]) - 1] + ' ' + x[1]) : String(s); };
-const span = (a, b) => { const A = fmtDate(a), B = fmtDate(b); return A && B ? (A === B ? A : A + ' → ' + B) : (A || B || '—'); };
+const span = (a, b) => { const A = fmtDate(a), B = fmtDate(b); return A && B ? (A === B ? A : A + ' to ' + B) : (A || B || '—'); };
 
 export async function downloadSettlementPdf(data, month, opts){
   const doc = await buildSettlementDoc(data, month, opts);

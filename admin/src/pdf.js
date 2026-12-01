@@ -12,7 +12,6 @@ export const BRAND = {
   name: "trippin' travels",
   legalName: "trippin' travels",            // display name doubles as the legal name (per owner)
   tagline: 'go beyond the trails',
-  area: 'North Bengal · Eastern Himalaya',
   email: 'hey@trippintravels.in',
   phone: '+91 93828 43212',
   website: 'trippintravels.in',
@@ -87,7 +86,6 @@ function letterhead(logoDataUrl){
   const left = [
     { text: BRAND.name, style: 'brandName' },
     { text: BRAND.tagline, style: 'brandTag' },
-    { text: BRAND.area, style: 'brandTag' },
   ];
   const leftCol = logoDataUrl
     ? { columns: [ { image: logoDataUrl, width: 34, height: 34 }, { stack: left, margin: [10, 0, 0, 0] } ], width: '*' }
@@ -119,14 +117,17 @@ function runningHeader(){
   };
 }
 
-function footer(currentPage, pageCount){
-  return {
+// confidential (default) → settlement/internal docs; customer-facing booking PDFs pass
+// confidential:false, which swaps the "Internal — confidential" tag for a soft note.
+function makeFooter(confidential){
+  const tag = confidential ? '  ·  Internal — confidential' : '  ·  Booking confirmation';
+  return (currentPage, pageCount) => ({
     margin: [40, 16, 40, 0],
     columns: [
-      { text: BRAND.copyright + '  ·  Internal — confidential', style: 'foot', width: '*' },
+      { text: BRAND.copyright + tag, style: 'foot', width: '*' },
       { text: 'Page ' + currentPage + ' of ' + pageCount, style: 'foot', alignment: 'right', width: 'auto' },
     ],
-  };
+  });
 }
 
 // Build a docDefinition wrapped in the standard letterhead/footer/styles.
@@ -134,7 +135,7 @@ function footer(currentPage, pageCount){
 //   subtitle  — the period / sub-line under the title
 //   meta      — array of short strings shown right of the title (generated date, status…)
 //   content   — pdfmake content array (the body)
-export async function buildDoc({ title, subtitle, meta, content }){
+export async function buildDoc({ title, subtitle, meta, content, confidential = true }){
   const logo = await tintLogo(BRAND.logoSrc, PDF.ink);
   const head = [];
   if (title) head.push({
@@ -150,7 +151,7 @@ export async function buildDoc({ title, subtitle, meta, content }){
     pageMargins: [40, 56, 40, 50],
     info: { title: (title || BRAND.name), author: BRAND.name },
     header: (currentPage) => (currentPage === 1 ? null : runningHeader()),
-    footer,
+    footer: makeFooter(confidential),
     content: [ ...letterhead(logo), ...head, ...content ],
     defaultStyle: { font: 'Roboto', fontSize: 9.5, color: PDF.body, lineHeight: 1.15 },
     styles: {

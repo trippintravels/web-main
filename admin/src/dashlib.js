@@ -7,7 +7,10 @@ const D0 = () => { const t = new Date(); t.setHours(0,0,0,0); return t; };
 const days = (s) => { if (!s) return null; const t = D0(); return Math.ceil((new Date(String(s).slice(0,10)) - t) / 864e5); };
 const dpart = (s) => (s ? String(s).slice(0,10) : null);
 const ym = (s) => (s ? String(s).slice(0,7) : null);
+// month-key arithmetic: 'YYYY-MM' ± n months → 'YYYY-MM'
+const ymAdd = (key, delta) => { const [y,m] = key.split('-').map(Number); const idx = y*12 + (m-1) + delta; return (Math.floor(idx/12)) + '-' + String((idx%12)+1).padStart(2,'0'); };
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONF = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const money = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 const moneyShort = (n) => { n = n || 0; return n >= 1e5 ? '₹' + (n/1e5).toFixed(2) + 'L' : money(n); };
@@ -26,7 +29,7 @@ const carAmount = (c) => {
 const sevForDays = (n) => (n == null ? 'low' : n < 0 ? 'high' : n <= 7 ? 'high' : n <= 21 ? 'med' : 'low');
 const expTag = (n) => (n < 0 ? 'Expired ' + Math.abs(n) + 'd' : 'Due in ' + n + ' day' + (n === 1 ? '' : 's'));
 
-export function computeD(d) {
+export function computeD(d, selMonth) {
   const travel = d.travel || [], car = d.car || [], cars = d.cars || [],
         drivers = d.drivers || [], users = d.users || [], payments = d.payments || [];
   const t = D0();
@@ -78,31 +81,59 @@ export function computeD(d) {
     if (fp) addRev(fp, g, n);
     if (c.cancelled && c.cancelled_at && fp) addRev(ym(c.cancelled_at), -g, -n);
   });
+  // the Monthly-revenue chart stays anchored to the current month (running data)
   const revGross = months.map(m => +(grossByMonth[m.key]/1e5).toFixed(2));
-  const curKey = months[months.length-1].key, prevKey = months[months.length-2].key;
+  const curKey = months[months.length-1].key;
   const revNet = +(netByMonth[curKey]/1e5).toFixed(2);
-  const grossCur = grossByMonth[curKey], grossPrev = grossByMonth[prevKey];
-  const revDelta = grossPrev > 0 ? Math.round((grossCur-grossPrev)/grossPrev*100) : (grossCur > 0 ? 100 : 0);
-  const netCur = netByMonth[curKey], netPrev = netByMonth[prevKey];
-  const netDelta = netPrev > 0 ? Math.round((netCur-netPrev)/netPrev*100) : (netCur > 0 ? 100 : 0);
-  const revNetSeries = months.map(m => +(netByMonth[m.key]/1e5).toFixed(2));
 
-  // ---- weekly trend (last 8 weeks, by created_at) ----
+  // ---- weekly trend (last 8 weeks, by trip date: end_date→start_date, created_at fallback) ----
   const wb = (items) => { const counts = new Array(8).fill(0);
-    items.forEach(it => { const ds = dpart(it.created_at); if (!ds) return; const diff = Math.floor((t - new Date(ds))/864e5);
+    items.forEach(it => { const ds = bookDate(it); if (!ds) return; const diff = Math.floor((t - new Date(ds))/864e5);
       if (diff < 0 || diff >= 56) return; const b = 7 - Math.floor(diff/7); if (b >= 0 && b < 8) counts[b]++; }); return counts; };
   const labels8 = []; for (let b = 0; b < 8; b++) { const ws = new Date(t); ws.setDate(ws.getDate()-7*(7-b)); labels8.push(fmtShort(ws)); }
   const trTravel = wb(travel), trCar = wb(car);
-  const dlt = (arr) => { const a = arr[7], b = arr[6]; const diff = a-b; return { delta: (diff>=0?'+':'') + diff, dir: diff>0?'up':diff<0?'down':'flat' }; };
 
-  // ---- primes ----
-  const travelLinkedN = car.filter(c => c.origin === 'travel').length;
+  // ---- top-4 cards: all scoped to one selectable month -------------------------
+  // Counts are by TRIP date (end_date→start_date), revenue/net by collection-month
+  // (same basis as the chart & settlements). A 6-month window ENDING at the selected
+  // month feeds the sparklines; the delta is vs the previous month. The switcher
+  // ranges from the earliest month with activity up to the current month (no future).
+  const nowKey = t.toISOString().slice(0,7);
+  let earliestKey = nowKey;
+  const seenKey = (k) => { if (k && k < earliestKey) earliestKey = k; };
+  travel.forEach(b => seenKey(ym(bookDate(b))));
+  car.forEach(c => seenKey(ym(bookDate(c))));
+  payments.forEach(p => seenKey(ym(p.received_on)));
+  // clamp the requested month into [earliest, current]
+  let selKey = (selMonth && /^\d{4}-\d{2}$/.test(selMonth)) ? selMonth : nowKey;
+  if (selKey > nowKey) selKey = nowKey;
+  if (selKey < earliestKey) selKey = earliestKey;
+  const pWin = []; for (let i = 5; i >= 0; i--) pWin.push(ymAdd(selKey, -i));   // 6-month window, pWin[5] = selected, pWin[4] = previous
+  const pwTravel = {}, pwCar = {}, pwCarLinked = {}, pwGross = {}, pwNet = {};
+  pWin.forEach(k => { pwTravel[k] = 0; pwCar[k] = 0; pwCarLinked[k] = 0; pwGross[k] = 0; pwNet[k] = 0; });
+  const inWin = (k) => k != null && (k in pwTravel);
+  travel.forEach(b => { const k = ym(bookDate(b)); if (inWin(k)) pwTravel[k]++; });
+  car.forEach(c => { const k = ym(bookDate(c)); if (inWin(k)) { pwCar[k]++; if (c.origin === 'travel') pwCarLinked[k]++; } });
+  // revenue/net recognised in each window month (fully-paid collection month; cancellations reverse)
+  travel.forEach(b => { const fp = fullPaidMonth(travelAmt(b), bookDate(b), payTList[b.id] || []);
+    const lc = linkedCar[b.id], g = travelAmt(b), n = travelNet(b) + (lc ? (carNet(lc) || 0) : 0);
+    if (inWin(fp)) { pwGross[fp] += g; pwNet[fp] += n; }
+    if (b.cancelled && b.cancelled_at && fp) { const ck = ym(b.cancelled_at); if (inWin(ck)) { pwGross[ck] -= g; pwNet[ck] -= n; } } });
+  standalone.forEach(c => { const a = carAmount(c), fp = fullPaidMonth(a, bookDate(c), payCList[c.id] || []), g = a || 0, n = carNet(c) || 0;
+    if (inWin(fp)) { pwGross[fp] += g; pwNet[fp] += n; }
+    if (c.cancelled && c.cancelled_at && fp) { const ck = ym(c.cancelled_at); if (inWin(ck)) { pwGross[ck] -= g; pwNet[ck] -= n; } } });
+  const selK = pWin[5], prvK = pWin[4];
+  const selMonIdx = Number(selK.split('-')[1]) - 1;
+  const numD = (cur, prv) => { const diff = cur - prv; return { delta: (diff>=0?'+':'') + diff, dir: diff>0?'up':diff<0?'down':'flat' }; };
+  const pctD = (cur, prv) => { const p = prv > 0 ? Math.round((cur-prv)/prv*100) : (cur > 0 ? 100 : 0); return { delta: (p>=0?'+':'') + p + '%', dir: p>0?'up':p<0?'down':'flat' }; };
   const primes = [
-    Object.assign({ ic:'travel', cls:'terra', label:'Travel bookings', value:String(travel.length), sub:'all time', dlabel:'vs last week', series: trTravel }, dlt(trTravel)),
-    Object.assign({ ic:'car', cls:'sky', label:'Car bookings', value:String(car.length), sub:'incl. '+travelLinkedN+' travel-linked', dlabel:'vs last week', series: trCar }, dlt(trCar)),
-    { ic:'rev', cls:'gold', label:'Revenue', value: moneyShort(grossCur), sub: MON[t.getMonth()]+' · gross', delta:(revDelta>=0?'+':'')+revDelta+'%', dir: revDelta>0?'up':revDelta<0?'down':'flat', dlabel:'vs last month', series: revGross },
-    { ic:'rev', cls:'olive', label:'Net profit', value: moneyShort(netCur), sub: MON[t.getMonth()]+' · net', delta:(netDelta>=0?'+':'')+netDelta+'%', dir: netDelta>0?'up':netDelta<0?'down':'flat', dlabel:'vs last month', series: revNetSeries },
+    Object.assign({ ic:'travel', cls:'terra', label:'Travel bookings', value:String(pwTravel[selK]), sub: MON[selMonIdx]+' · trips', dlabel:'vs last month', series: pWin.map(k=>pwTravel[k]) }, numD(pwTravel[selK], pwTravel[prvK])),
+    Object.assign({ ic:'car', cls:'sky', label:'Car bookings', value:String(pwCar[selK]), sub:'incl. '+pwCarLinked[selK]+' travel-linked', dlabel:'vs last month', series: pWin.map(k=>pwCar[k]) }, numD(pwCar[selK], pwCar[prvK])),
+    Object.assign({ ic:'rev', cls:'gold', label:'Revenue', value: moneyShort(pwGross[selK]), sub: MON[selMonIdx]+' · gross', dlabel:'vs last month', series: pWin.map(k=>+(pwGross[k]/1e5).toFixed(2)) }, pctD(pwGross[selK], pwGross[prvK])),
+    Object.assign({ ic:'rev', cls:'olive', label:'Net profit', value: moneyShort(pwNet[selK]), sub: MON[selMonIdx]+' · net', dlabel:'vs last month', series: pWin.map(k=>+(pwNet[k]/1e5).toFixed(2)) }, pctD(pwNet[selK], pwNet[prvK])),
   ];
+  const primeMonth = { sel: selK, label: MONF[selMonIdx] + ' ' + selK.split('-')[0], isCurrent: selK === nowKey,
+    prev: selK > earliestKey ? ymAdd(selK, -1) : null, next: selK < nowKey ? ymAdd(selK, 1) : null, earliest: earliestKey, current: nowKey };
 
   // ---- stats ----
   const activeCars = cars.filter(c => c.active);
@@ -174,7 +205,7 @@ export function computeD(d) {
   const departures = dep.slice(0,4).map(x => { const dt = new Date(String(x._d).slice(0,10));
     return { d: String(dt.getDate()), m: DOW[dt.getDay()], place: x.place, guests: x.guests, stat: x.hasDriver?'ok':'due', sl: x.hasDriver?'Ready':'Needs driver' }; });
 
-  return { primes, stats, trend:{ labels: labels8, travel: trTravel, car: trCar },
+  return { primes, primeMonth, stats, trend:{ labels: labels8, travel: trTravel, car: trCar },
     revenue:{ labels: months.map(m=>m.label), gross: revGross, net: revNet },
     actions, filters, activity, departures,
     _pendingTotal: pendingTotal, _pendingCount: pendingCount,

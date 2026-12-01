@@ -1,4 +1,4 @@
-const TOKEN = import.meta.env.VITE_ADMIN_TOKEN;
+const TOKEN = import.meta.env?.VITE_ADMIN_TOKEN;
 
 async function call(path, { method = 'GET', body } = {}) {
   const res = await fetch(`/admin/${path}`, {
