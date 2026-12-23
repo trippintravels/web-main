@@ -46,7 +46,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
  * These stay real native elements, so .value / change / focus / keyboard are untouched
  * and every screen's read + wire logic keeps working. (The open <select> popup is still
  * OS-native; date inputs get their own self-contained widget next.) */
-#dash-root .tt-field select, #dash-root .tt-monthpick select{
+#dash-root .tt-field select, #dash-root .tt-monthpick select, #dash-root select.mf-inp{
   -webkit-appearance:none; appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%2360676f'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m6%209%206%206%206-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 11px center; background-size:16px; padding-right:34px;
@@ -515,6 +515,9 @@ html.tt-fm-lock, html.tt-fm-lock body{overflow:hidden;}
 #dash-root .mf-exp-hd span{font-size:10.5px; font-weight:600; color:var(--tt-faint); text-transform:uppercase; letter-spacing:.03em;}
 #dash-root .mf-inp{font-family:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--tt-line); border-radius:8px; background:var(--tt-paper); color:var(--tt-ink); min-width:0; width:100%;}
 #dash-root .mf-inp:focus{outline:2px solid var(--tt-focus); outline-offset:1px; border-color:var(--tt-terra);}
+/* simulator selects inherit the appearance:none + CSS chevron from the central rule above;
+   tighten the chevron spacing to fit the smaller .mf-inp control */
+#dash-root select.mf-inp{cursor:pointer; padding-right:26px; background-position:right 8px center; background-size:15px;}
 #dash-root .mf-x{display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; padding:0; font-size:17px; line-height:1; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-muted); border-radius:8px; cursor:pointer; transition:color .12s, border-color .12s;}
 #dash-root .mf-x:hover{color:var(--tt-bad); border-color:var(--tt-bad);}
 #dash-root .mf-addexp-row{margin-top:12px;}
