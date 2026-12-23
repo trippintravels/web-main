@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import EnquiryForm from './EnquiryForm.jsx';
+import EnquiryForm from '@/components/EnquiryForm.jsx';
 
 export default function EnquiryDrawer({ open, onClose, prefill }) {
   // close on Escape

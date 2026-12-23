@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { registerParallax } from './parallax.js';
+import { registerParallax } from '@/lib/parallax.js';
 
 // Default gradient overlay (matches the darker one baked into the old `.ph`
 // background shorthand). Destination tiles pass a lighter overlay.

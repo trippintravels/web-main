@@ -3,7 +3,12 @@ dist/
 design_ins/
 .DS_Store
 used/
-MONEY_FLOW.md
+
+# internal docs — design philosophy, money model, ops/usage guides, progress.
+# Sensitive; kept out of the public repo. One folder per app.
+docs-internal/
+admin/docs-internal/
+
 # local env (keys are build-time inlined; see .env.example)
 .env
 .env.local

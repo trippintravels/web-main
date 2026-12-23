@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import {
   INTENT_OPTIONS, WHERE_OPTIONS, INTENT_LOC,
   DIAL_CODES, DEFAULT_DIAL, DIAL_LENGTHS, CONTACT_EMAIL,
-} from './data.js';
-import { sendEnquiry, isNotifierConfigured } from './lib/sendEnquiry.js';
-import Turnstile, { isTurnstileConfigured } from './Turnstile.jsx';
+} from '@/data/data.js';
+import { sendEnquiry, isNotifierConfigured } from '@/lib/sendEnquiry.js';
+import Turnstile, { isTurnstileConfigured } from '@/components/Turnstile.jsx';
 
 const looksLikeEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 

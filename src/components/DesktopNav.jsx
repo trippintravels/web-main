@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { NAV, LIVE_REGIONS } from './data.js';
-import { slugify } from './route.js';
-import Brandmark from './Brandmark.jsx';
+import { NAV, LIVE_REGIONS } from '@/data/data.js';
+import { slugify } from '@/lib/route.js';
+import Brandmark from '@/components/Brandmark.jsx';
 
 // Shared desktop top nav + mega-menu, used by both the home and story pages so
 // the dropdowns and frosted-glass header behave identically everywhere.

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { NAV, LIVE_REGIONS, CONTACT_EMAIL } from './data.js';
-import InstagramLink from './InstagramLink.jsx';
-import { slugify } from './route.js';
-import Brandmark from './Brandmark.jsx';
+import { NAV, LIVE_REGIONS, CONTACT_EMAIL } from '@/data/data.js';
+import InstagramLink from '@/components/InstagramLink.jsx';
+import { slugify } from '@/lib/route.js';
+import Brandmark from '@/components/Brandmark.jsx';
 
 const link = {
   cursor: 'pointer',

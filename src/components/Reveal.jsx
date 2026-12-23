@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { registerReveal } from './reveal.js';
+import { registerReveal } from '@/lib/reveal.js';
 
 // Fades its content in the first time it scrolls into view (see reveal.js).
 //

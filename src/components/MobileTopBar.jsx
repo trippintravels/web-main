@@ -1,4 +1,4 @@
-import Brandmark from './Brandmark.jsx';
+import Brandmark from '@/components/Brandmark.jsx';
 
 // The mobile wordmark + hamburger strip, drawn by every page below 900px.
 //

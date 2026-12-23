@@ -1,4 +1,4 @@
-import { INSTAGRAM_URL } from './data.js';
+import { INSTAGRAM_URL } from '@/data/data.js';
 
 // The Instagram glyph and the link around it — drawn three times before this
 // existed: the footer, the mobile menu and the story page's contact block.

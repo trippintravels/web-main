@@ -1,0 +1,20 @@
+/* Trippin' Travels — design tokens (palette + offbeat map-land). Imported first by
+ * index.css so every rule cascades from these.
+ * Palette: oat #f1ebe0 · deep bark #29211c · #211a15 · clay #a9674c
+ *          warm clay-light #c98e6f · sand #e7dccb · #efe6d6 */
+:root {
+  --oat: #f1ebe0;
+  --oat-bg: #e5ddcf;
+  --sand: #e7dccb;
+  --sand2: #efe6d6;
+  --bark: #29211c;
+  --bark-deep: #211a15;
+  --ink: #4a3f38;
+  --clay: #a9674c;
+  --clay-light: #c98e6f;
+  --cream: #f6f1e7;
+  /* offbeat field map land: neutral (west bengal) and a clay-tinted variant
+     (sikkim), so the two states read apart per the map legend. */
+  --map-land: #e1dacd;
+  --map-land-sk: #d8c7b8;
+}

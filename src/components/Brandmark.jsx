@@ -1,4 +1,4 @@
-import Logo from './Logo.jsx';
+import Logo from '@/components/Logo.jsx';
 
 // The mark and the wordmark as one lockup.
 //

@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import PhotoFrame from './PhotoFrame.jsx';
-import DesktopNav from './DesktopNav.jsx';
-import SiteFooter from './SiteFooter.jsx';
-import Reveal from './Reveal.jsx';
-import BackLink from './BackLink.jsx';
-import MobileTopBar from './MobileTopBar.jsx';
-import OffbeatMap from './OffbeatMap.jsx';
-import { OFFBEAT } from './offbeat.js';
+import PhotoFrame from '@/components/PhotoFrame.jsx';
+import DesktopNav from '@/components/DesktopNav.jsx';
+import SiteFooter from '@/components/SiteFooter.jsx';
+import Reveal from '@/components/Reveal.jsx';
+import BackLink from '@/components/BackLink.jsx';
+import MobileTopBar from '@/components/MobileTopBar.jsx';
+import OffbeatMap from '@/components/OffbeatMap.jsx';
+import { OFFBEAT } from '@/data/offbeat.js';
 
 const HERO_OVERLAY = 'linear-gradient(180deg,rgba(20,16,12,.16) 30%,rgba(20,16,12,.72))';
 

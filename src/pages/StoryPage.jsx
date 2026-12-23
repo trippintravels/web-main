@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import PhotoFrame from './PhotoFrame.jsx';
-import DesktopNav from './DesktopNav.jsx';
-import SiteFooter from './SiteFooter.jsx';
-import Reveal from './Reveal.jsx';
-import Watermark from './Watermark.jsx';
-import EnquiryForm from './EnquiryForm.jsx';
-import InstagramLink from './InstagramLink.jsx';
-import { STORY, TEAM, CONTACT_EMAIL } from './data.js';
-import MobileTopBar from './MobileTopBar.jsx';
+import PhotoFrame from '@/components/PhotoFrame.jsx';
+import DesktopNav from '@/components/DesktopNav.jsx';
+import SiteFooter from '@/components/SiteFooter.jsx';
+import Reveal from '@/components/Reveal.jsx';
+import Watermark from '@/components/Watermark.jsx';
+import EnquiryForm from '@/components/EnquiryForm.jsx';
+import InstagramLink from '@/components/InstagramLink.jsx';
+import { STORY, TEAM, CONTACT_EMAIL } from '@/data/data.js';
+import MobileTopBar from '@/components/MobileTopBar.jsx';
 
 const LIGHT_OVERLAY = 'linear-gradient(180deg,rgba(20,16,12,.10),rgba(20,16,12,.28))';
 

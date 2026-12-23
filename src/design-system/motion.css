@@ -1,0 +1,29 @@
+/* Trippin' Travels — motion keyframes. Components keep their own `animation:` rules
+ * and their `prefers-reduced-motion` overrides inline (interleaved with each
+ * component's styles); keyframe names are global, so the definitions live here. */
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@keyframes knitUp {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, -50%, 0); }
+}
+@keyframes knitDown {
+  from { transform: translate3d(0, -50%, 0); }
+  to   { transform: translate3d(0, 0, 0); }
+}
+@keyframes watermarkDrift {
+  from { transform: scale(1); }
+  to   { transform: scale(1.22); }
+}
+@keyframes heroArrow {
+  0%   { transform: translateX(-7px); opacity: 0; }
+  35%  { transform: translateX(0);    opacity: 1; }
+  70%  { transform: translateX(7px);  opacity: 0; }
+  100% { transform: translateX(7px);  opacity: 0; }
+}

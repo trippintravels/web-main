@@ -1,19 +1,19 @@
 import { useState, useEffect } from 'react';
-import MobileHome from './MobileHome.jsx';
-import DesktopHome from './DesktopHome.jsx';
-import MobileNav from './MobileNav.jsx';
-import EnquiryDrawer from './EnquiryDrawer.jsx';
-import StoryPage from './StoryPage.jsx';
-import RegionPage from './RegionPage.jsx';
-import ZonePage from './ZonePage.jsx';
-import OffbeatPage from './OffbeatPage.jsx';
-import HamletPage from './HamletPage.jsx';
-import { OFFBEAT } from './offbeat.js';
-import { NORTH_BENGAL, SIKKIM, DOOARS } from './destinations.js';
-import { NB_MAP } from './maps/northBengal.js';
-import { SK_MAP } from './maps/sikkim.js';
-import { DK_MAP } from './maps/dooars.js';
-import { useRoute, navigate, toStory, toDestination } from './route.js';
+import MobileHome from '@/pages/MobileHome.jsx';
+import DesktopHome from '@/pages/DesktopHome.jsx';
+import MobileNav from '@/components/MobileNav.jsx';
+import EnquiryDrawer from '@/components/EnquiryDrawer.jsx';
+import StoryPage from '@/pages/StoryPage.jsx';
+import RegionPage from '@/pages/RegionPage.jsx';
+import ZonePage from '@/pages/ZonePage.jsx';
+import OffbeatPage from '@/pages/OffbeatPage.jsx';
+import HamletPage from '@/pages/HamletPage.jsx';
+import { OFFBEAT } from '@/data/offbeat.js';
+import { NORTH_BENGAL, SIKKIM, DOOARS } from '@/data/destinations.js';
+import { NB_MAP } from '@/maps/northBengal.js';
+import { SK_MAP } from '@/maps/sikkim.js';
+import { DK_MAP } from '@/maps/dooars.js';
+import { useRoute, navigate, toStory, toDestination } from '@/lib/route.js';
 
 // Regions that have pages. Add an entry here (and its slug to LIVE_REGIONS in
 // data.js) when a new region ships; routing and every menu pick it up.

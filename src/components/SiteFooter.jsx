@@ -1,7 +1,7 @@
-import { FOOTER, LIVE_REGIONS, CONTACT_EMAIL } from './data.js';
-import InstagramLink from './InstagramLink.jsx';
-import Logo from './Logo.jsx';
-import { slugify } from './route.js';
+import { FOOTER, LIVE_REGIONS, CONTACT_EMAIL } from '@/data/data.js';
+import InstagramLink from '@/components/InstagramLink.jsx';
+import Logo from '@/components/Logo.jsx';
+import { slugify } from '@/lib/route.js';
 
 // Shared site footer used by every page. The brand block (tagline + Instagram)
 // mirrors the original desktop footer; layout collapses to a stacked / 2-col

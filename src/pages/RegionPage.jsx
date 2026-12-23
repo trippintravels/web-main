@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import PhotoFrame from './PhotoFrame.jsx';
-import DesktopNav from './DesktopNav.jsx';
-import SiteFooter from './SiteFooter.jsx';
-import Reveal from './Reveal.jsx';
-import ZoneMap from './ZoneMap.jsx';
-import BackLink from './BackLink.jsx';
-import MobileTopBar from './MobileTopBar.jsx';
+import PhotoFrame from '@/components/PhotoFrame.jsx';
+import DesktopNav from '@/components/DesktopNav.jsx';
+import SiteFooter from '@/components/SiteFooter.jsx';
+import Reveal from '@/components/Reveal.jsx';
+import ZoneMap from '@/components/ZoneMap.jsx';
+import BackLink from '@/components/BackLink.jsx';
+import MobileTopBar from '@/components/MobileTopBar.jsx';
 
 // Heroes carry type at the bottom edge, so weight the gradient there — keeps the
 // eyebrow and title legible whatever photograph ends up behind them.

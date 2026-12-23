@@ -1,4 +1,4 @@
-import { OFFBEAT_MAP } from './maps/offbeat.js';
+import { OFFBEAT_MAP } from '@/maps/offbeat.js';
 
 // The offbeat field map — a static two-state base map (west bengal + sikkim,
 // real geometry) with a numbered pin dropped on each hamlet's true position.

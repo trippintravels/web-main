@@ -1,12 +1,12 @@
-import PhotoFrame from './PhotoFrame.jsx';
-import SiteFooter from './SiteFooter.jsx';
-import Reveal from './Reveal.jsx';
-import ExploreLink from './ExploreLink.jsx';
-import MobileTopBar from './MobileTopBar.jsx';
+import PhotoFrame from '@/components/PhotoFrame.jsx';
+import SiteFooter from '@/components/SiteFooter.jsx';
+import Reveal from '@/components/Reveal.jsx';
+import ExploreLink from '@/components/ExploreLink.jsx';
+import MobileTopBar from '@/components/MobileTopBar.jsx';
 import {
   DESTINATIONS, SERVICES, PROCESS, destinationHref,
   HERO_IMG, STORY_IMG, QUOTE_IMG,
-} from './data.js';
+} from '@/data/data.js';
 
 const LIGHT_OVERLAY = 'linear-gradient(180deg,rgba(20,16,12,.10),rgba(20,16,12,.28))';
 
