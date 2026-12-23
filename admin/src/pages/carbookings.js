@@ -8,6 +8,7 @@ import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
 import { promptBookingPdf } from '@/pdf/bookingpdf.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: c => [c.start_date || c.end_date || '', c.end_date || c.start_date || ''], amount: c => carAmount(c) };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -33,7 +34,7 @@ function carAmount(c){
 }
 function carNet(c){ const a = carAmount(c); return a == null ? null : a - (num(c.commission)||0) - (num(c.toll)||0) - (num(c.driver_cost)||0); }
 
-const fmtRange = (a, b) => [a, b].filter(Boolean).join(' → ') || 'Dates TBD';
+const fmtRange = (a, b) => [a, b].filter(Boolean).map(s => formatHouse(s) || s).join(' → ') || 'Dates TBD';
 const nowTs = () => new Date().toISOString().slice(0, 19).replace('T', ' ');  // matches DB datetime('now')
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -130,7 +131,7 @@ export function renderCarBookings(main){
       '<div class="tt-ferr" id="cb-ferr"></div>' +
       '<button class="tt-btn ghost" id="cb-cancel">Cancel</button>' +
       '<button class="tt-btn prim" id="cb-save">' + (f.id ? 'Save' : 'Create booking') + '</button>';
-    return formModal({ title, body, footer });
+    return formModal({ title, body, footer, wide: true });
   }
 
   function cancelPanel(c){
@@ -154,7 +155,9 @@ export function renderCarBookings(main){
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No car bookings yet — create your first above.</div></div>';
-    else h += filterBar() + '<div class="tt-card"><div class="tt-plist" id="cb-list"></div></div>';
+    else h += filterBar() + '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
+      '<thead><tr><th>Car</th><th>Driver</th><th>Dates</th><th>Amount</th><th></th></tr></thead>' +
+      '<tbody id="cb-list"></tbody></table></div></div>';
     main.innerHTML = h;
     wireChrome();
     if (state.rows && state.rows.length && !state.err) renderList();
@@ -217,34 +220,36 @@ export function renderCarBookings(main){
     const travel = c.origin === 'travel';
     const cancelled = !!c.cancelled;
     const amt = carAmount(c), net = carNet(c);
-    const trip = c.route && c.route !== c.duty_type ? [c.duty_type, c.route].filter(Boolean).join(' · ') : '';
+    const trip = [c.duty_type, (c.route && c.route !== c.duty_type ? c.route : '')].filter(Boolean).join(' · ');
     const money2 = amt == null
       ? '<div class="tt-cbamt-v pend">Pending</div>'
       : '<div class="tt-cbamt-v">' + money(amt) + '</div>' +
         (net == null || net === amt ? '' : '<div class="tt-cbamt-net">net ' + money(net) + '</div>');
-    let actBtns = (travel ? '' : '<button class="tt-abtn soft" data-pdf="' + c.id + '" title="Download booking PDF">PDF</button>')
+    let actBtns = (travel ? '' : '<button class="tt-abtn soft" data-pdf="' + c.id + '" title="Download booking PDF">PDF</button> ')
       + '<button class="tt-abtn soft" data-edit="' + c.id + '">' + (travel ? 'Trip details' : 'Edit') + '</button>';
     if (!travel) actBtns += cancelled
-      ? '<button class="tt-abtn soft" data-restore="' + c.id + '">Restore</button>'
-      : '<button class="tt-abtn danger" data-cancel="' + c.id + '">Cancel</button>';
-    return '<div class="tt-prow' + (cancelled ? ' tt-row-off' : '') + '">' +
-        '<div class="tt-prow-main">' +
+      ? ' <button class="tt-abtn soft" data-restore="' + c.id + '">Restore</button>'
+      : ' <button class="tt-abtn danger" data-cancel="' + c.id + '">Cancel</button>';
+    const sub = [c.registration_no, trip, (cancelled && c.cancel_reason ? 'Reason: ' + c.cancel_reason : '')].filter(Boolean).join(' · ');
+    const row = '<tr' + (cancelled ? ' class="tt-row-off"' : '') + '>' +
+        '<td>' +
           '<div class="tt-who">' + esc([c.make, c.model].filter(Boolean).join(' ') || 'Car booking') +
             ' <span class="tt-type ' + (travel ? 'travel' : 'car') + '">' + (travel ? 'Travel ' + esc(c.display_id) : esc(c.display_id)) + '</span>' +
             (cancelled ? ' <span class="tt-badge done">Cancelled</span>' : '') + '</div>' +
-          '<div class="tt-prow-sub">' + esc(c.registration_no || '—') + ' · ' + esc(c.driver_name || 'No driver') + ' · ' + esc(fmtRange(c.start_date, c.end_date)) +
-            (trip ? ' · ' + esc(trip) : '') + '</div>' +
-          (cancelled && c.cancel_reason ? '<div class="tt-prow-sub">Reason: ' + esc(c.cancel_reason) + '</div>' : '') + '</div>' +
-      '<div class="tt-prow-side">' +
-        '<div class="tt-cbamt' + (cancelled ? ' off' : '') + '">' + money2 + '</div>' +
-        '<div class="tt-prow-acts">' + actBtns + '</div></div></div>' +
-      (state.cancelId === c.id ? cancelPanel(c) : '');
+          (sub ? '<div class="tt-cellsub" title="' + esc(sub) + '">' + esc(sub) + '</div>' : '') +
+        '</td>' +
+        '<td>' + (c.driver_name ? esc(c.driver_name) : '<span class="tt-sub">No driver</span>') + '</td>' +
+        '<td class="tt-tdates">' + esc(fmtRange(c.start_date, c.end_date)) + '</td>' +
+        '<td class="tt-tnum"><div class="tt-cbamt' + (cancelled ? ' off' : '') + '">' + money2 + '</div></td>' +
+        '<td class="tt-tact">' + actBtns + '</td>' +
+      '</tr>';
+    return row + (state.cancelId === c.id ? '<tr class="tt-rowx"><td colspan="5">' + cancelPanel(c) + '</td></tr>' : '');
   }
   function renderList(){
     const list = main.querySelector('#cb-list'); if (!list) return;
     const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const cnt = main.querySelector('#cb-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' booking' : ' bookings') + ')';
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="tt-empty">No bookings match these filters.</div>';
+    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="5"><div class="tt-empty">No bookings match these filters.</div></td></tr>';
     wireRows();
   }
 

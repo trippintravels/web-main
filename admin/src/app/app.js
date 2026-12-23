@@ -12,6 +12,7 @@ import { renderEnquiries } from '@/pages/enquiries.js';
 import { renderExpenses } from '@/pages/expenses.js';
 import { renderSettlements } from '@/pages/settlements.js';
 import { setCurrentUser } from '@/app/session.js';
+import { initDatePickers } from '@/components/datepicker.js';
 
 export const SHELL_HTML = `<div class="tt">
   <div class="tt-top">
@@ -19,7 +20,7 @@ export const SHELL_HTML = `<div class="tt">
       <button class="tt-burger" id="tt-burger" aria-label="Open menu">${svg(I.menu)}</button>
       <span class="tt-logo"></span><span class="tt-word">TRIPPIN'&nbsp;TRAVELS</span>
     </div>
-    <span class="tt-admin">ADMIN</span>
+    <div class="tt-acct-top" id="tt-acct-top"></div>
   </div>
   <div class="tt-shell">
     <div class="tt-scrim" id="tt-scrim"></div>
@@ -37,6 +38,27 @@ const NAV = [
 
 const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements };
 let current = 'dashboard';
+
+// Sidebar collapse (desktop): a pinned toggle at the bottom shrinks the sidebar to a 64px
+// icon rail; state persists across sessions. Mobile uses the full drawer, so it's hidden there.
+const COLLAPSE_KEY = 'tt.sidebar.collapsed';
+let navCollapsed = (() => { try { return localStorage.getItem(COLLAPSE_KEY) === '1'; } catch (_) { return false; } })();
+const COLLAPSE_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m11 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></svg>';
+function applyCollapsed(){
+  const r = document.getElementById('dash-root'); if (r) r.classList.toggle('nav-collapsed', navCollapsed);
+  const side = document.getElementById('tt-side');
+  if (side) side.querySelectorAll('.tt-nav').forEach(el => {
+    const s = el.querySelector('span');                       // show the label as a tooltip only while collapsed
+    if (navCollapsed && s) el.setAttribute('title', s.textContent); else el.removeAttribute('title');
+  });
+  const b = document.getElementById('tt-collapse');
+  if (b) b.setAttribute('aria-label', navCollapsed ? 'Expand sidebar' : 'Collapse sidebar');
+}
+function toggleCollapsed(){
+  navCollapsed = !navCollapsed;
+  try { localStorage.setItem(COLLAPSE_KEY, navCollapsed ? '1' : '0'); } catch (_) {}
+  applyCollapsed();
+}
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // Signed-in account shown in the sidebar. Default (dev / no match) = Administrator;
@@ -57,13 +79,13 @@ async function resolveAccount(){
     const u = users.find(x => (x.email || '').trim().toLowerCase() === email);
     setCurrentUser(u ? { id: u.id, name: u.name, email: u.email } : null);   // who's signed in (for audit fields)
     const first = u && u.name ? u.name.trim().split(/\s+/)[0] : '';
-    if (first) { acct.name = first; acct.initial = first.charAt(0).toUpperCase(); buildSidebar(); }
+    if (first) { acct.name = first; acct.initial = first.charAt(0).toUpperCase(); buildAccount(); }
   } catch (_) { /* keep the default */ }
 }
 
 function buildSidebar(){
   const side = document.getElementById('tt-side'); if (!side) return;
-  let h = '<div class="tt-acct"><div class="av">' + esc(acct.initial) + '</div><div><div class="nm">' + esc(acct.name) + '</div><div class="sub">' + esc(acct.sub) + '</div></div></div>';
+  let h = '<div class="tt-side-scroll">';
   NAV.forEach(g => {
     h += '<div class="tt-navsec">' + g.sec + '</div>';
     g.items.forEach(it => {
@@ -72,9 +94,20 @@ function buildSidebar(){
   });
   // Cloudflare Access logout — clears the Zero-Trust session (prod only)
   h += '<a class="tt-nav tt-logout" href="/cdn-cgi/access/logout">' + svg(I.logout) + '<span>Log out</span></a>';
+  h += '</div>';   // close .tt-side-scroll (the scrollable nav region)
+  h += '<button type="button" class="tt-collapse" id="tt-collapse">' + COLLAPSE_SVG + '<span>Collapse</span></button>';
   side.innerHTML = h;
   side.querySelectorAll('[data-screen]').forEach(el =>
     el.addEventListener('click', () => { navigate(el.getAttribute('data-screen')); closeMenu(); }));
+  const cb = document.getElementById('tt-collapse'); if (cb) cb.addEventListener('click', toggleCollapsed);
+  applyCollapsed();
+}
+
+// The signed-in account lives in the top bar (greeting + avatar), not the sidebar.
+function buildAccount(){
+  const el = document.getElementById('tt-acct-top'); if (!el) return;
+  el.innerHTML = '<span class="tt-greet">Hi, ' + esc(acct.name) + '!</span>'
+    + '<span class="tt-av-top">' + esc(acct.initial) + '</span>';
 }
 
 function labelOf(k){ for (const g of NAV) for (const it of g.items) if (it.k === k) return it.label; return k; }
@@ -100,10 +133,13 @@ function closeMenu(){ const r = document.getElementById('dash-root'); if (r) r.c
 
 export function initApp(){
   buildSidebar();
+  buildAccount();
   const b = document.getElementById('tt-burger'); if (b) b.addEventListener('click', openMenu);
   const sc = document.getElementById('tt-scrim'); if (sc) sc.addEventListener('click', closeMenu);
   // screens (e.g. dashboard action links) request navigation via a tt-nav event
   document.addEventListener('tt-nav', (e) => { const k = e.detail; if (k && NAV.some(g => g.items.some(it => it.k === k))) { navigate(k); closeMenu(); } });
   resolveAccount();   // prod: swap "Administrator" for the signed-in partner's first name
   navigate('dashboard');
+  // Cover native date inputs with a cross-browser skin, now and on every later render.
+  initDatePickers(document.getElementById('tt-main'));
 }

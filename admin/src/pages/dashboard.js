@@ -149,8 +149,8 @@ var root = document.getElementById('dash-root'); if(!root) return;
     for(var i=0;i<chips.length;i++){ chips[i].addEventListener('click', function(){ activeFilter=this.getAttribute('data-f'); renderAC(); }); }
   }
   function actionControl(a){
-    if(a.act.k==='received') return '<button class="tt-abtn" data-act="received" data-id="'+a.id+'">Received remaining '+money(a.act.amt)+'?</button>';
-    if(a.act.k==='distance') return '<button class="tt-abtn" data-act="distance" data-id="'+a.id+'">Enter distance</button>';
+    if(a.act.k==='received') return '<button class="tt-abtn soft" data-act="received" data-id="'+a.id+'">Received remaining '+money(a.act.amt)+'?</button>';
+    if(a.act.k==='distance') return '<button class="tt-abtn soft" data-act="distance" data-id="'+a.id+'">Enter distance</button>';
     return '<button class="tt-abtn soft" data-act="link" data-id="'+a.id+'">'+a.act.l+'</button>';
   }
   function itemRow(a){

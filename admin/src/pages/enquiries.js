@@ -3,6 +3,7 @@
 // pick a status and add a free-text note. Saved via PATCH /admin/enquiries/:id
 // (Worker writable = status, note only). No create/delete, no conversion flow.
 import { get, patch } from '@/api/client.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 
@@ -29,7 +30,7 @@ function fmtWhen(s){
 }
 
 export function renderEnquiries(main){
-  const state = { rows: null, err: null, filters: { status:'' } };
+  const state = { rows: null, err: null, filters: { status:'' }, form: null };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -72,30 +73,50 @@ export function renderEnquiries(main){
     const status = normStatus(e.status);
     const where = [e.intent, e.destination].filter(Boolean).map(esc).join(' · ');
     const emailPill = e.email_sent ? '' : ' <span class="tt-badge due" title="The notification email did not go out">email failed</span>';
-    const meta = [fmtWhen(e.created_at), e.country].filter(Boolean).map(esc).join(' · ');
-    return '<div class="tt-prow">' +
-      '<div class="tt-prow-main">' +
+    const contact = contactLine(e);
+    return '<tr>' +
+      '<td>' +
         '<div class="tt-who">' + esc(e.name || 'Someone') +
           ' <span class="tt-type travel">' + esc(e.display_id) + '</span> ' + statusPill(status) + emailPill + '</div>' +
-        (contactLine(e) ? '<div class="tt-prow-sub">' + contactLine(e) + '</div>' : '') +
-        (where ? '<div class="tt-prow-sub">' + where + '</div>' : '') +
-        (e.message ? '<div class="tt-prow-sub">“' + esc(e.message) + '”</div>' : '') +
-        (meta ? '<div class="tt-asub" style="margin-top:2px;">' + meta + (e.source_url ? ' · ' + esc(e.source_url) : '') + '</div>' : '') +
+        (contact ? '<div class="tt-cellsub">' + contact + '</div>' : '') +
+      '</td>' +
+      '<td>' +
+        (where ? '<div>' + where + '</div>' : '<span class="tt-sub">—</span>') +
+        (e.message ? '<div class="tt-cellsub" title="' + esc(e.message) + '">“' + esc(e.message) + '”</div>' : '') +
+      '</td>' +
+      '<td class="tt-tdates">' + (fmtWhen(e.created_at) || '—') +
+        (e.country ? '<div class="tt-cellsub">' + esc(e.country) + '</div>' : '') + '</td>' +
+      '<td class="tt-tact">' +
+        (e.note ? '<span class="tt-sub" title="' + esc(e.note) + '" style="margin-right:8px;">noted</span>' : '') +
+        '<button class="tt-abtn soft" data-edit="' + e.id + '">Update</button></td>' +
+    '</tr>';
+  }
+  // ---------- triage drawer (status + note; the submitted fields stay read-only) ----------
+  function enquiryForm(e){
+    const status = normStatus(e.status);
+    const where = [e.intent, e.destination].filter(Boolean).map(esc).join(' · ');
+    const contact = contactLine(e);
+    const meta = [fmtWhen(e.created_at), e.country].filter(Boolean).map(esc).join(' · ');
+    const dl = (label, val) => val ? '<div style="display:flex;gap:10px;margin-bottom:7px;"><span class="tt-asub" style="min-width:74px;flex:none;">' + label + '</span><span>' + val + '</span></div>' : '';
+    const body =
+      '<div style="margin-bottom:14px;">' +
+        dl('Contact', contact) + dl('Interest', where) + dl('Received', meta) + dl('Source', e.source_url ? esc(e.source_url) : '') +
       '</div>' +
-      '<div class="tt-prow-side" style="align-items:stretch;min-width:240px;">' +
-        '<div class="tt-fgrid" style="grid-template-columns:1fr;gap:8px;">' +
-          '<label class="tt-field"><span>Status</span><select data-stsel="' + e.id + '">' +
-            STATUSES.map(s => opt(s, STATUS_LABEL[s], status)).join('') + '</select></label>' +
-          '<label class="tt-field"><span>Note</span><input type="text" data-note="' + e.id + '" value="' + esc(e.note || '') + '" placeholder="follow-up note (optional)"></label>' +
-        '</div>' +
-        '<div class="tt-ferr" data-err="' + e.id + '"></div>' +
-        '<div class="tt-prow-acts" style="justify-content:flex-end;"><button class="tt-abtn soft" data-save="' + e.id + '">Save</button></div>' +
-      '</div></div>';
+      (e.message ? '<div class="tt-fm-lead" style="white-space:pre-wrap;">“' + esc(e.message) + '”</div>' : '') +
+      '<div class="tt-fgrid">' +
+        '<label class="tt-field"><span>Status</span><select data-f="status">' + STATUSES.map(s => opt(s, STATUS_LABEL[s], status)).join('') + '</select></label>' +
+        '<label class="tt-field"><span>Note</span><input type="text" data-f="note" value="' + esc(e.note || '') + '" placeholder="follow-up note (optional)"></label>' +
+      '</div>';
+    const footer =
+      '<div class="tt-ferr" id="enq-ferr"></div>' +
+      '<button class="tt-btn ghost" id="enq-cancel">Cancel</button>' +
+      '<button class="tt-btn prim" id="enq-save">Save</button>';
+    return formModal({ title: 'Enquiry ' + esc(e.display_id), body, footer });
   }
   function renderList(){
     const list = main.querySelector('#enq-list'); if (!list) return;
     const rows = (state.rows || []).filter(matches);
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="tt-empty">No enquiries with this status.</div>';
+    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="4"><div class="tt-empty">No enquiries with this status.</div></td></tr>';
     wireRows();
   }
 
@@ -103,10 +124,13 @@ export function renderEnquiries(main){
   function render(){
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Enquiries</h1>' +
       '<div class="tt-lede">Everything that comes through the site’s enquiry form. Read-only details; set a status and leave a note as you follow up.</div></div></div>';
+    if (state.form) h += enquiryForm(state.form);
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No enquiries yet.</div></div>';
-    else h += pillsBar() + '<div class="tt-card"><div class="tt-plist" id="enq-list"></div></div>';
+    else h += pillsBar() + '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
+      '<thead><tr><th>Enquiry</th><th>Interest</th><th>Received</th><th></th></tr></thead>' +
+      '<tbody id="enq-list"></tbody></table></div></div>';
     main.innerHTML = h;
     wireChrome();
     if (state.rows && state.rows.length && !state.err) renderList();
@@ -119,29 +143,31 @@ export function renderEnquiries(main){
       state.filters.status = (state.filters.status === v) ? '' : v;  // click the active pill to clear
       render();
     }));
+    const cancel = main.querySelector('#enq-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
+    const save = main.querySelector('#enq-save'); if (save) save.addEventListener('click', doSave);
+    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
   }
   function wireRows(){
-    main.querySelectorAll('#enq-list [data-save]').forEach(btn => btn.addEventListener('click', () => {
-      const id = Number(btn.getAttribute('data-save'));
-      const sel = main.querySelector('[data-stsel="' + id + '"]');
-      const noteEl = main.querySelector('[data-note="' + id + '"]');
-      const err = main.querySelector('[data-err="' + id + '"]');
-      if (err) err.textContent = '';
-      const status = sel ? sel.value : 'new';
-      const note = noteEl ? noteEl.value.trim() : '';
-      btn.disabled = true; btn.textContent = 'Saving…';
-      patch('enquiries/' + id, { status, note: note || null })
-        .then(r => {
-          const row = (state.rows || []).find(x => x.id === id);
-          if (row) { row.status = (r.data && r.data.status) || status; row.note = (r.data && r.data.note) || (note || null); }
-          btn.textContent = 'Saved';
-          setTimeout(() => renderList(), 600);  // refresh pill + keep filters
-        })
-        .catch(e => {
-          if (err) err.textContent = (e && e.data && (e.data.detail || e.data.error)) || e.message || 'Could not save';
-          btn.disabled = false; btn.textContent = 'Save';
-        });
+    main.querySelectorAll('#enq-list [data-edit]').forEach(btn => btn.addEventListener('click', () => {
+      const e = (state.rows || []).find(x => String(x.id) === btn.getAttribute('data-edit'));
+      if (e) { state.form = e; render(); }
     }));
+  }
+  function doSave(){
+    const o = {}; main.querySelectorAll('[data-f]').forEach(i => o[i.getAttribute('data-f')] = i.value);
+    const id = state.form.id, err = main.querySelector('#enq-ferr'); if (err) err.textContent = '';
+    const status = normStatus(o.status), note = (o.note || '').trim();
+    const btn = main.querySelector('#enq-save'); if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+    patch('enquiries/' + id, { status, note: note || null })
+      .then(r => {
+        const row = (state.rows || []).find(x => x.id === id);
+        if (row) { row.status = (r.data && r.data.status) || status; row.note = (r.data && r.data.note) || (note || null); }
+        state.form = null; render();
+      })
+      .catch(e => {
+        if (err) err.textContent = (e && e.data && (e.data.detail || e.data.error)) || e.message || 'Could not save';
+        if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
+      });
   }
 
   load();

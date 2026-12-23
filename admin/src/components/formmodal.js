@@ -1,5 +1,6 @@
 // formmodal.js — the shared modal shell for every admin add/edit form.
-// Desktop → centered dialog; mobile → bottom drawer (grab-handle + swipe-down).
+// Desktop → right-side drawer (480px; 720px when wide); mobile → bottom drawer
+// (grab-handle + swipe-down).
 //
 // The form markup is rendered INSIDE the screen's own `main` (#tt-main) container,
 // just wrapped in this fixed-position overlay. That is deliberate: every screen reads
@@ -16,8 +17,8 @@ const X_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" strok
 
 // The inner dialog markup (header + scroll body + sticky footer), shared by the
 // render-driven form modals and the imperative openModal() below.
-function dialogHtml(title, body, footer) {
-  return '<div class="tt-fm" role="dialog" aria-modal="true" aria-labelledby="tt-fm-title">' +
+function dialogHtml(title, body, footer, wide) {
+  return '<div class="tt-fm' + (wide ? ' tt-fm-wide' : '') + '" role="dialog" aria-modal="true" aria-labelledby="tt-fm-title">' +
       '<div class="tt-fm-grab" data-fm-grab aria-hidden="true"></div>' +
       '<div class="tt-fm-hd"><h2 id="tt-fm-title">' + title + '</h2>' +
         '<button type="button" class="tt-fm-x" data-fm-x aria-label="Close">' + X_SVG + '</button></div>' +
@@ -31,8 +32,9 @@ function dialogHtml(title, body, footer) {
 //   body   — the scrollable field markup
 //   footer — the action buttons (kept with their existing ids so screen wiring finds
 //            them); put the form's error element here too so it's always visible.
-export function formModal({ title, body, footer }) {
-  return '<div class="tt-fm-ov" data-fm-ov>' + dialogHtml(title, body, footer) + '</div>';
+//   wide   — true for the content-rich booking forms → 720px drawer (default 480px).
+export function formModal({ title, body, footer, wide }) {
+  return '<div class="tt-fm-ov" data-fm-ov>' + dialogHtml(title, body, footer, wide) + '</div>';
 }
 
 // Imperative modal for standalone flows not driven by a screen's render loop — e.g. the
@@ -67,7 +69,11 @@ export function openModal({ title, body, footer, onClose }) {
   wire();
   return {
     el: ov,
-    setContent: (t, b, f) => { ov.innerHTML = dialogHtml(t, b, f || ''); wire(); },
+    setContent: (t, b, f) => {
+      ov.innerHTML = dialogHtml(t, b, f || '');
+      const d = ov.querySelector('.tt-fm'); if (d) d.style.animation = 'none';  // step swaps don't replay the slide-in
+      wire();
+    },
     close,
   };
 }
@@ -107,6 +113,12 @@ export function syncFormModal(main, opts) {
   const bd = ov.querySelector('[data-fm-bd]');
   const firstOpen = !wasOpen;
   wasOpen = true;
+  // A structural re-render rebuilds main.innerHTML, recreating this dialog element — which
+  // would replay the slide-in animation and read as a flash (e.g. toggling a car type, or a
+  // dependent Make→Model re-render). Animate only the first open; kill it on re-renders.
+  // This runs in the same synchronous tick as the innerHTML write (before paint), so no flash.
+  const dialog = ov.querySelector('.tt-fm');
+  if (dialog && !firstOpen) dialog.style.animation = 'none';
   if (firstOpen) {
     savedScroll = 0;
     if (bd) {

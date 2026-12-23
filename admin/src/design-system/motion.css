@@ -1,7 +1,17 @@
-/* Trippin' Travels — Admin motion. Keyframes used by components (spinner, form-modal
- * pop/up) plus the reduced-motion fallback. Imported by index.css; keyframe names are
- * global, components reference them via their own `animation:` rules. */
+/* Trippin' Travels — Admin motion. Easing + duration tokens (ported from care_web
+ * design.md §4) and the keyframes used by components (spinner, form-modal slide/up) plus
+ * the reduced-motion fallback. Imported by index.css after tokens.css; keyframe names
+ * are global, components reference them via their own `animation:` rules. Components
+ * still use literal durations today — they move onto these tokens in the chrome part. */
+#dash-root{
+  --ease-out:cubic-bezier(0.22, 1, 0.36, 1);      /* arrivals */
+  --ease-in:cubic-bezier(0.55, 0, 1, 0.45);       /* exits */
+  --ease-in-out:cubic-bezier(0.65, 0, 0.35, 1);   /* toggles */
+  --dur-micro:120ms;  /* press, colour, check */
+  --dur-short:220ms;  /* hover, tooltip, menu, tab */
+  --dur-long:420ms;   /* drawer, dialog, reveal */
+}
 @keyframes tt-rot{to{transform:rotate(360deg);}}
-@keyframes tt-fm-pop{from{opacity:0; transform:translateY(8px) scale(.985);} to{opacity:1; transform:none;}}
 @keyframes tt-fm-up{from{transform:translateY(100%);} to{transform:translateY(0);}}
+@keyframes tt-fm-slide{from{transform:translateX(100%);} to{transform:translateX(0);}}
 @media (prefers-reduced-motion:reduce){ #dash-root *{transition:none !important;} }

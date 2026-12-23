@@ -1,22 +1,69 @@
 /* Trippin' Travels — Admin design tokens. Source of truth for colour, type, shadow
  * and radius. Scoped to #dash-root; imported first by index.css so every component
- * rule cascades from these. Theme: "Azure Horizon". */
+ * rule cascades from these.
+ *
+ * Theme: care_web port. Values are OKLCH (hex in comments is approximate, for reference
+ * only), ported from care_web/docs/design.md so the admin shares its visual language.
+ * Token NAMES are unchanged from the old "Azure Horizon" set so no component selector
+ * breaks — only the values moved. New tokens (navy fills, mono, focus, strong rule,
+ * xs/lg radius) are added for the later chrome + screen parts. */
 #dash-root{
-  /* Azure Horizon — cool canvas, ocean-blue primary, teal / amber / green / red accents */
-  --tt-cream:#F2F6FC; --tt-cream-2:#E9F0FA; --tt-paper:#FFFFFF;
-  --tt-ink:#141C2E; --tt-ink-2:#3A465C; --tt-muted:#6B7689; --tt-faint:#9AA3B4;
-  --tt-line:#E3E9F3; --tt-line-2:#EEF2F9;
-  --tt-terra:#2563C9; --tt-terra-2:#3D7CE4; --tt-terra-tint:#DEE9FB;
-  --tt-gold:#D9961F; --tt-gold-tint:#F8EDD4;
-  --tt-olive:#1EA86A; --tt-olive-tint:#D8F2E6;
-  --tt-sky:#0EA5A5; --tt-sky-tint:#D4F0EF;
-  --tt-bad:#E23B52; --tt-bad-tint:#FADAE0; --tt-amber:#D9820F; --tt-amber-tint:#FBEBCF;
+  /* ---- Neutrals (cool, tinted toward the sea, hue ~250) ---- */
+  --tt-cream:oklch(98.6% 0.003 250);   /* page / content ground  (#f8f9fb) */
+  --tt-cream-2:oklch(96.6% 0.005 250); /* sidebar, wells, table header band (#f1f3f6) */
+  --tt-cream-3:oklch(93.8% 0.007 250); /* active row, hover surface (#e7eaef) — new */
+  --tt-paper:oklch(99.6% 0.004 250);   /* cards, drawers, inputs (near-white, faintly tinted) */
+
+  /* ---- Text (three roles: ink, ink-2, muted; faint is a 4th de-emphasis step) ---- */
+  --tt-ink:oklch(21% 0.025 258);    /* primary text (#141b29) */
+  --tt-ink-2:oklch(42% 0.02 258);   /* secondary text (#4a5263) */
+  --tt-muted:oklch(51% 0.016 258);  /* meta, captions, icons (#60676f) */
+  --tt-faint:oklch(62% 0.014 258);  /* hints, placeholders, disabled meta */
+
+  /* ---- Hairlines / borders ---- */
+  --tt-line:oklch(21% 0.025 258 / 0.10);        /* card + default borders, hairlines */
+  --tt-line-2:oklch(21% 0.025 258 / 0.055);     /* lighter inner dividers */
+  --tt-line-strong:oklch(21% 0.025 258 / 0.42); /* input / control borders, ~3:1 (new) */
+
+  /* ---- Brand ----
+   * care_web splits the role the old single primary played: navy-700 fills buttons,
+   * sea is the accent (links, selection, active, focus). --tt-terra now carries the
+   * SEA accent (its most common use: links / focus / active). The navy fill tokens are
+   * new and get applied to primary buttons + nav + top bar in the chrome part. */
+  --tt-terra:oklch(50% 0.11 238);          /* sea — accent: links, active, selection (#1f6aa5) */
+  --tt-terra-2:oklch(58% 0.10 238);        /* lighter sea for current gradients/hover (flattened later) */
+  --tt-terra-tint:oklch(96% 0.02 238);     /* info-soft tint background */
+  --tt-navy-900:oklch(22% 0.055 258);      /* new — deepest navy (top bar, #0e1d36) */
+  --tt-navy-800:oklch(28% 0.065 258);      /* new — primary hover */
+  --tt-navy-700:oklch(35% 0.08 258);       /* new — PRIMARY button fill (#1f3a63) */
+  --tt-focus:oklch(56% 0.17 242);          /* new — focus ring, all surfaces */
+
+  /* ---- Semantic (toned to sit in the palette) ---- */
+  --tt-gold:oklch(70% 0.12 75);     --tt-gold-tint:oklch(95% 0.035 75);   /* warm gold accent */
+  --tt-olive:oklch(52% 0.12 158);   --tt-olive-tint:oklch(95% 0.03 158);  /* success */
+  --tt-sky:oklch(58% 0.09 210);     --tt-sky-tint:oklch(95% 0.025 210);   /* teal data accent */
+  --tt-bad:oklch(55% 0.17 25);      --tt-bad-tint:oklch(95% 0.03 25);     /* danger */
+  --tt-amber:oklch(64% 0.14 60);    --tt-amber-tint:oklch(95% 0.035 68);  /* warning */
+
+  /* ---- Type ----
+   * Staff app is all Hanken Grotesk (care_web uses its display serif on landing/portal
+   * only). --tt-serif is kept as a name for headings but IS Hanken. --tt-mono is new:
+   * JetBrains Mono for IDs, refs, amounts and stat figures (applied in later parts). */
   --tt-sans:'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
   --tt-serif:'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
-  --tt-sh-sm:0 1px 2px rgba(20,28,46,.05), 0 1px 1px rgba(20,28,46,.04);
-  --tt-sh:0 1px 2px rgba(20,28,46,.05), 0 10px 26px -16px rgba(20,28,46,.22);
-  --tt-sh-lift:0 2px 4px rgba(20,28,46,.07), 0 18px 40px -20px rgba(20,28,46,.30);
-  --tt-r:14px; --tt-r-sm:10px;
+  --tt-mono:'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace; /* new */
+
+  /* ---- Depth (border OR shadow, never both — enforced in the chrome part) ---- */
+  --tt-sh-sm:0 1px 2px oklch(21% 0.025 258 / 0.06);
+  --tt-sh:0 1px 2px oklch(21% 0.025 258 / 0.06), 0 1px 3px oklch(21% 0.025 258 / 0.04);
+  --tt-sh-lift:0 12px 32px oklch(21% 0.025 258 / 0.14); /* overlay: menus, drawers, dialogs, toasts */
+
+  /* ---- Radius (concentric) ---- */
+  --tt-r-xs:4px;   /* new — tags, keycaps */
+  --tt-r-sm:8px;   /* buttons, inputs, row highlight */
+  --tt-r:12px;     /* cards, popovers */
+  --tt-r-lg:16px;  /* new — drawers, dialogs */
+
   color:var(--tt-ink); font-family:var(--tt-sans);
   -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
 }

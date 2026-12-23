@@ -8,6 +8,7 @@ import { get, post, patch, del } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: e => [e.date || ''], amount: e => e.amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -97,14 +98,17 @@ export function renderExpenses(main){
   }
   function rowHtml(e){
     const acts = state.confirmDel === e.id
-      ? '<span class="tt-asub" style="align-self:center;">Delete?</span><button class="tt-abtn soft" data-dcancel="' + e.id + '">No</button><button class="tt-abtn danger" data-dok="' + e.id + '">Yes</button>'
-      : '<button class="tt-abtn soft" data-edit="' + e.id + '">Edit</button><button class="tt-abtn danger" data-del="' + e.id + '">Delete</button>';
-    return '<div class="tt-prow">' +
-        '<div class="tt-prow-main"><div class="tt-who">' + money(e.amount) +
-          ' <span class="tt-type ' + (e.category === 'agency' ? 'travel' : 'car') + '">' + esc(catLabel(e.category)) + '</span></div>' +
-          '<div class="tt-prow-sub">' + esc(e.date || '') + (e.reason ? ' · ' + esc(e.reason) : '') + ' · ' + (e.paid_by_user_id != null ? 'paid by ' : 'paid from ') + esc(payerLabel(e)) + '</div>' +
-          (e.remarks ? '<div class="tt-prow-sub">' + esc(e.remarks) + '</div>' : '') + '</div>' +
-        '<div class="tt-prow-side"><div class="tt-prow-acts">' + acts + '</div></div></div>';
+      ? '<span class="tt-asub" style="margin:0 6px 0 0;">Delete?</span><button class="tt-abtn soft" data-dcancel="' + e.id + '">No</button> <button class="tt-abtn danger" data-dok="' + e.id + '">Yes</button>'
+      : '<button class="tt-abtn soft" data-edit="' + e.id + '">Edit</button> <button class="tt-abtn danger" data-del="' + e.id + '">Delete</button>';
+    const remarks = e.remarks ? '<div class="tt-cellsub" title="' + esc(e.remarks) + '">' + esc(e.remarks) + '</div>' : '';
+    return '<tr>' +
+        '<td class="tt-tnum"><span class="tt-amt">' + money(e.amount) + '</span></td>' +
+        '<td><span class="tt-type ' + (e.category === 'agency' ? 'travel' : 'car') + '">' + esc(catLabel(e.category)) + '</span></td>' +
+        '<td class="tt-tdates">' + (e.date ? esc(formatHouse(e.date) || e.date) : '—') + '</td>' +
+        '<td>' + esc(e.reason || '—') + remarks + '</td>' +
+        '<td>' + (e.paid_by_user_id != null ? 'By ' : 'From ') + esc(payerLabel(e)) + '</td>' +
+        '<td class="tt-tact">' + acts + '</td>' +
+      '</tr>';
   }
   function renderList(){
     const list = main.querySelector('#ex-list'); if (!list) return;
@@ -113,7 +117,7 @@ export function renderExpenses(main){
     const agency = rows.filter(e => e.category === 'agency').reduce((s, e) => s + (e.amount||0), 0);
     const cnt = main.querySelector('#ex-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' expense' : ' expenses') + ')';
     const tot = main.querySelector('#ex-totals'); if (tot) tot.innerHTML = 'Car pot <b>−' + money(car) + '</b> · Travel pot <b>−' + money(agency) + '</b>';
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="tt-empty">No expenses' + (Object.values(state.filters).some(Boolean) ? ' match these filters' : ' yet') + '.</div>';
+    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No expenses' + (Object.values(state.filters).some(Boolean) ? ' match these filters' : ' yet') + '.</div></td></tr>';
     wireRows();
   }
 
@@ -126,7 +130,9 @@ export function renderExpenses(main){
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else {
       h += filterBar() + '<div class="tt-exsum" id="ex-totals"></div>' +
-        '<div class="tt-card"><div class="tt-plist" id="ex-list"></div></div>';
+        '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
+        '<thead><tr><th>Amount</th><th>Category</th><th>Date</th><th>Reason</th><th>Paid</th><th></th></tr></thead>' +
+        '<tbody id="ex-list"></tbody></table></div></div>';
     }
     main.innerHTML = h;
     wireChrome();

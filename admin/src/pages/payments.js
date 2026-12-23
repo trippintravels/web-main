@@ -6,6 +6,7 @@ import { get, post, del } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: p => [p.received_on || ''], amount: p => p.amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -92,20 +93,22 @@ export function renderPayments(main){
     const b = isTravel ? travelById(p.travel_booking_id) : carById(p.car_booking_id);
     const ref = b ? bookingLabel(isTravel ? 'travel' : 'car', b) : (isTravel ? 'Travel #' + p.travel_booking_id : 'Car #' + p.car_booking_id);
     const acts = state.confirmDel === p.id
-      ? '<span class="tt-asub" style="align-self:center;">Delete?</span><button class="tt-abtn soft" data-dcancel="' + p.id + '">No</button><button class="tt-abtn danger" data-dok="' + p.id + '">Yes</button>'
+      ? '<span class="tt-asub" style="margin:0 6px 0 0;">Delete?</span><button class="tt-abtn soft" data-dcancel="' + p.id + '">No</button> <button class="tt-abtn danger" data-dok="' + p.id + '">Yes</button>'
       : '<button class="tt-abtn danger" data-del="' + p.id + '">Delete</button>';
-    return '<div class="tt-prow">' +
-        '<div class="tt-prow-main"><div class="tt-who">' + money(p.amount) +
-          ' <span class="tt-type ' + (isTravel ? 'travel' : 'car') + '">' + (isTravel ? 'Travel' : 'Car') + '</span></div>' +
-          '<div class="tt-prow-sub">' + esc(ref) + '</div>' +
-          '<div class="tt-prow-sub">' + esc(p.received_on || '') + (p.note ? ' · ' + esc(p.note) : '') + '</div></div>' +
-        '<div class="tt-prow-side"><div class="tt-prow-acts">' + acts + '</div></div></div>';
+    return '<tr>' +
+        '<td class="tt-tnum"><span class="tt-amt">' + money(p.amount) + '</span></td>' +
+        '<td><span class="tt-type ' + (isTravel ? 'travel' : 'car') + '">' + (isTravel ? 'Travel' : 'Car') + '</span></td>' +
+        '<td class="tt-cellmain">' + esc(ref) + '</td>' +
+        '<td class="tt-tdates">' + (p.received_on ? esc(formatHouse(p.received_on) || p.received_on) : '—') + '</td>' +
+        '<td class="tt-cellsub-td">' + (p.note ? esc(p.note) : '—') + '</td>' +
+        '<td class="tt-tact">' + acts + '</td>' +
+      '</tr>';
   }
   function renderList(){
     const list = main.querySelector('#pm-list'); if (!list) return;
     const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const cnt = main.querySelector('#pm-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' payment' : ' payments') + ')';
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<div class="tt-empty">No payments' + (state.q ? ' match your search' : ' yet') + '.</div>';
+    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No payments' + (state.q ? ' match your search' : ' yet') + '.</div></td></tr>';
     wireRows();
   }
 
@@ -120,7 +123,9 @@ export function renderPayments(main){
     else {
       h += '<div class="tt-cbfilters"><div class="tt-fhdr">Payments <span class="tt-asub" id="pm-count"></span></div>' +
         '<div class="tt-fbar">' + sortField(SORT_OPTS, state.sort) + '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-pq value="' + esc(state.q) + '" placeholder="booking, note, date, amount…"></label></div></div>' +
-        '<div class="tt-card"><div class="tt-plist" id="pm-list"></div></div>';
+        '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
+          '<thead><tr><th>Amount</th><th>Type</th><th>Booking</th><th>Received</th><th>Note</th><th></th></tr></thead>' +
+          '<tbody id="pm-list"></tbody></table></div></div>';
     }
     main.innerHTML = h;
     wireChrome();

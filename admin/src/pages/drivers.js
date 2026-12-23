@@ -136,23 +136,26 @@ export function renderDrivers(main){
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No drivers yet — add your first above.</div></div>';
     else {
-      h += '<div class="tt-card"><div class="tt-plist">';
+      h += '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
+        '<thead><tr><th>Name</th><th>Contact</th><th>Licence</th><th>Status</th><th></th></tr></thead><tbody>';
       state.rows.forEach(d => {
-        const pill = expiryBadge('Licence', d.licence_expiry) || '<span class="tt-asub">No licence date yet</span>';
-        const acts = '<div class="tt-prow-acts"><button class="tt-abtn soft" data-edit="' + d.id + '">Edit</button>' +
-          (d.active ? '<button class="tt-abtn soft" data-toggle="' + d.id + '" data-to="0">Deactivate</button>'
-                    : '<button class="tt-abtn soft" data-toggle="' + d.id + '" data-to="1">Reactivate</button>') +
-          '<button class="tt-abtn danger" data-del="' + d.id + '">Delete</button></div>';
-        h += '<div class="tt-prow">' +
-            '<div class="tt-prow-main"><div class="tt-who">' + esc(d.name) + '</div>' +
-              '<div class="tt-prow-sub">' + esc(d.contact || '—') + (d.licence_no ? ' · DL ' + esc(d.licence_no) : '') + '</div>' +
-              '<div class="tt-prow-sub" style="margin-top:6px;">' + pill + '</div></div>' +
-          '<div class="tt-prow-side">' +
-            (d.active ? '<span class="tt-badge ok">Active</span>' : '<span class="tt-badge done">Inactive</span>') +
-            acts + '</div></div>';
-        if (state.confirm === d.id) h += deletePanel(d);
+        const dl = d.licence_no ? esc('DL ' + d.licence_no) : '';
+        const badge = expiryBadge('Licence', d.licence_expiry);
+        const licCell = [dl, badge].filter(Boolean).join(' ') || '<span class="tt-sub">—</span>';
+        const acts = '<button class="tt-abtn soft" data-edit="' + d.id + '">Edit</button>' +
+          (d.active ? ' <button class="tt-abtn soft" data-toggle="' + d.id + '" data-to="0">Deactivate</button>'
+                    : ' <button class="tt-abtn soft" data-toggle="' + d.id + '" data-to="1">Reactivate</button>') +
+          ' <button class="tt-abtn danger" data-del="' + d.id + '">Delete</button>';
+        h += '<tr>' +
+            '<td><div class="tt-who">' + esc(d.name) + '</div></td>' +
+            '<td>' + (d.contact ? esc(d.contact) : '—') + '</td>' +
+            '<td>' + licCell + '</td>' +
+            '<td>' + (d.active ? '<span class="tt-badge ok">Active</span>' : '<span class="tt-badge done">Inactive</span>') + '</td>' +
+            '<td class="tt-tact">' + acts + '</td>' +
+          '</tr>';
+        if (state.confirm === d.id) h += '<tr class="tt-rowx"><td colspan="5">' + deletePanel(d) + '</td></tr>';
       });
-      h += '</div></div>';
+      h += '</tbody></table></div></div>';
     }
     main.innerHTML = h;
     wire();

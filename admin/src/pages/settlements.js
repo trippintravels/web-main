@@ -114,13 +114,13 @@ export function renderSettlements(main){
         ? (p.stale ? '<span class="tt-badge due" title="Changed by ' + money(p.delta) + ' since it was settled — re-settle to update">Needs update</span>' : '<span class="tt-badge ok">Settled</span>')
         : '<span class="tt-badge wait">Unsettled</span>';
       return '<tr><td>' + esc(p.name) + '</td>' +
-        '<td class="tt-ref">' + money(p.travel) + '</td>' +
-        '<td class="tt-ref">' + money(p.car) + '</td>' +
-        '<td class="tt-ref">' + money(p.reimburse) + '</td>' +
-        '<td class="tt-ref"><b>' + money(p.total) + '</b></td>' +
+        '<td class="tt-ref tt-tnum">' + money(p.travel) + '</td>' +
+        '<td class="tt-ref tt-tnum">' + money(p.car) + '</td>' +
+        '<td class="tt-ref tt-tnum">' + money(p.reimburse) + '</td>' +
+        '<td class="tt-ref tt-tnum"><b>' + money(p.total) + '</b></td>' +
         '<td>' + status + '</td></tr>';
     }).join('');
-    return '<div class="tt-card"><div class="tt-scrollx"><table class="tt-t">' +
+    return '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
       '<thead><tr><th>Partner</th><th>Travel</th><th>Car</th><th>Reimburse</th><th>Total</th><th>Status</th></tr></thead>' +
       '<tbody>' + rows + '</tbody></table></div></div>';
   }
