@@ -11,6 +11,7 @@ import { renderPayments } from '@/pages/payments.js';
 import { renderEnquiries } from '@/pages/enquiries.js';
 import { renderExpenses } from '@/pages/expenses.js';
 import { renderSettlements } from '@/pages/settlements.js';
+import { renderMoneyFlow } from '@/pages/moneyflow.js';
 import { setCurrentUser } from '@/app/session.js';
 import { initDatePickers } from '@/components/datepicker.js';
 
@@ -33,10 +34,10 @@ const NAV = [
   { sec:'Overview',       items:[{k:'dashboard', ic:'dash', label:'Dashboard'}] },
   { sec:'Operations',     items:[{k:'enquiries', ic:'enquiry', label:'Enquiries'},{k:'travel', ic:'travel', label:'Travel bookings'},{k:'carb', ic:'car', label:'Car bookings'},{k:'payments', ic:'pay', label:'Payments'}] },
   { sec:'Fleet & people', items:[{k:'cars', ic:'fleet', label:'Cars'},{k:'drivers', ic:'driver', label:'Drivers'},{k:'partners', ic:'partners', label:'Partners'}] },
-  { sec:'Finance',        items:[{k:'expenses', ic:'expense', label:'Expenses'},{k:'settlements', ic:'settle', label:'Settlements'}] },
+  { sec:'Finance',        items:[{k:'expenses', ic:'expense', label:'Expenses'},{k:'settlements', ic:'settle', label:'Settlements'},{k:'moneyflow', ic:'rev', label:'How money flows'}] },
 ];
 
-const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements };
+const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow };
 let current = 'dashboard';
 
 // Sidebar collapse (desktop): a pinned toggle at the bottom shrinks the sidebar to a 64px
@@ -92,8 +93,6 @@ function buildSidebar(){
       h += '<div class="tt-nav' + (it.k === current ? ' on' : '') + '" data-screen="' + it.k + '">' + svg(I[it.ic]) + '<span>' + it.label + '</span></div>';
     });
   });
-  // Cloudflare Access logout — clears the Zero-Trust session (prod only)
-  h += '<a class="tt-nav tt-logout" href="/cdn-cgi/access/logout">' + svg(I.logout) + '<span>Log out</span></a>';
   h += '</div>';   // close .tt-side-scroll (the scrollable nav region)
   h += '<button type="button" class="tt-collapse" id="tt-collapse">' + COLLAPSE_SVG + '<span>Collapse</span></button>';
   side.innerHTML = h;
@@ -103,11 +102,40 @@ function buildSidebar(){
   applyCollapsed();
 }
 
-// The signed-in account lives in the top bar (greeting + avatar), not the sidebar.
+// The signed-in account lives in the top bar (greeting + avatar). Clicking it opens a
+// small menu whose only item logs out (Cloudflare Access logout — clears the Zero-Trust
+// session in prod). Logout no longer lives in the sidebar.
+let acctMenuGlobalWired = false;
 function buildAccount(){
   const el = document.getElementById('tt-acct-top'); if (!el) return;
-  el.innerHTML = '<span class="tt-greet">Hi, ' + esc(acct.name) + '!</span>'
-    + '<span class="tt-av-top">' + esc(acct.initial) + '</span>';
+  el.innerHTML =
+    '<button type="button" class="tt-acct-btn" id="tt-acct-btn" aria-haspopup="menu" aria-expanded="false">'
+    +   '<span class="tt-greet">Hi, ' + esc(acct.name) + '!</span>'
+    +   '<span class="tt-av-top">' + esc(acct.initial) + '</span>'
+    + '</button>'
+    + '<div class="tt-acct-menu" id="tt-acct-menu" role="menu" hidden>'
+    +   '<a class="tt-acct-item" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
+    + '</div>';
+  const btn = document.getElementById('tt-acct-btn');
+  const menu = document.getElementById('tt-acct-menu');
+  if (btn && menu) btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const show = menu.hidden;
+    menu.hidden = !show;
+    btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+  });
+  if (!acctMenuGlobalWired) {        // close on outside click / Escape — registered once
+    acctMenuGlobalWired = true;
+    const closeAcct = () => {
+      const m = document.getElementById('tt-acct-menu'); const b = document.getElementById('tt-acct-btn');
+      if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false');
+    };
+    document.addEventListener('click', (e) => {
+      const m = document.getElementById('tt-acct-menu'); const b = document.getElementById('tt-acct-btn');
+      if (m && !m.hidden && b && !b.contains(e.target) && !m.contains(e.target)) closeAcct();
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeAcct(); });
+  }
 }
 
 function labelOf(k){ for (const g of NAV) for (const it of g.items) if (it.k === k) return it.label; return k; }

@@ -47,7 +47,8 @@ export function renderSettlements(main){
   function sigOf(r){
     return state.month + '|' + r.partners.map(p => p.user_id + ':' + p.travel + ':' + p.car + ':' + p.reimburse + ':' + p.total).join(',')
       + '|t' + r.pools.travelNet + '-' + r.pools.travelExp + '|c' + r.pools.carNet + '-' + r.pools.carExp + '|r' + r.pools.reimburse
-      + '|ci' + r.pools.carryInTravel + ',' + r.pools.carryInCar + '|co' + r.pools.carryOutTravel + ',' + r.pools.carryOutCar;
+      + '|bi' + r.pools.balanceInTravel + ',' + r.pools.balanceInCar + '|bo' + r.pools.balanceOutTravel + ',' + r.pools.balanceOutCar
+      + '|df' + r.pools.reimburseDeferredTravel + ',' + r.pools.reimburseDeferredCar;
   }
 
   // months that have any activity, filled from the earliest up to the current month (newest first)
@@ -81,31 +82,56 @@ export function renderSettlements(main){
   }
 
   // ---------- render ----------
+  const nameOfU = (uid) => { const u = (state.data.users || []).find(x => x.id === Number(uid)); return u ? u.name : ('#' + uid); };
+  // "A ₹4,000 (car) · B ₹1,000 (car)" — partner-paid expenses still owed, grouped by payer+pot
+  function deferredList(p){
+    const g = {};
+    (p.pendingClaimsTravel || []).forEach(c => { const k = c.payer + '|travel'; g[k] = (g[k] || 0) + c.amount; });
+    (p.pendingClaimsCar || []).forEach(c => { const k = c.payer + '|car'; g[k] = (g[k] || 0) + c.amount; });
+    return Object.keys(g).map(k => { const [u, pot] = k.split('|'); return esc(nameOfU(u)) + ' ' + money(g[k]) + ' (' + pot + ')'; }).join(' · ');
+  }
   function potsCard(r){
     const p = r.pools;
     const nextL = monthLabel(shiftMonth(state.month, 1));
-    // the pot headline is what's actually DISTRIBUTED this month (a negative pot shows ₹0
-    // and carries its loss forward); sub-line shows net − exp − any carried-in loss.
+    // the pot headline is what's actually DISTRIBUTED this month; a pot pays ₹0 when it's in
+    // loss OR when it's reserving its balance to repay a partner's cost. Sub-line shows how
+    // the pay-out was reached: net − pot-paid expenses ± any balance carried in.
     const total = p.travelDist + p.carDist + p.reimburse;
     const item = (k, v, sub, style) => '<div' + (style ? ' style="' + style + '"' : '') + '><span class="tt-cbsum-k">' + k + '</span><span class="tt-cbsum-v">' + v + '</span>' + (sub ? '<span class="tt-asub" style="display:block;">' + sub + '</span>' : '') + '</div>';
-    const potSub = (net, exp, carryIn) => 'net ' + money(net) + ' − exp ' + money(exp) + (carryIn < 0 ? ' − carried in ' + money(-carryIn) : '');
-    let h = item('Travel pot', money(p.travelDist), potSub(p.travelNet, p.travelExp, p.carryInTravel)) +
-            item('Car pot', money(p.carDist), potSub(p.carNet, p.carExp, p.carryInCar)) +
-            item('Reimbursements', money(p.reimburse));
+    const potSub = (net, potExp, balIn) => 'net ' + money(net)
+      + (potExp > 0 ? ' − pot exp ' + money(potExp) : '')
+      + (balIn < 0 ? ' − carried-in loss ' + money(-balIn) : balIn > 0 ? ' + reserved-in ' + money(balIn) : '');
+    let h = item('Travel pot', money(p.travelDist), potSub(p.travelNet, p.travelPotExp, p.balanceInTravel)) +
+            item('Car pot', money(p.carDist), potSub(p.carNet, p.carPotExp, p.balanceInCar)) +
+            item('Reimbursements', money(p.reimburse), p.reimburse > 0 ? 'paid to partners who fronted costs' : null);
+    // deferred partner reimbursements — owed, but the pot can't cover them in full yet
+    const def = (p.reimburseDeferredTravel || 0) + (p.reimburseDeferredCar || 0);
+    if (def > 0) {
+      const reserved = (p.reservedTravel || 0) + (p.reservedCar || 0);
+      const sub = 'owed to ' + deferredList(p) + (reserved > 0 ? ' · ' + money(reserved) + ' held in pot toward it' : '') + ' · paid once a pot can cover a claim in full';
+      h += item('Reimbursement owed (deferred)', money(def), sub, 'color:var(--tt-amber);');
+    }
     const coT = p.carryOutTravel || 0, coC = p.carryOutCar || 0;
     if (coT < 0 || coC < 0) {
       const parts = []; if (coT < 0) parts.push('travel ' + money(coT)); if (coC < 0) parts.push('car ' + money(coC));
       h += item('Carried to ' + nextL, money(coT + coC), parts.join(' · '), 'color:var(--tt-amber);');
     }
-    h += item('Month total', money(total));
+    h += item('Month total', money(total), 'paid out this month');
     return '<div class="tt-cbsum" style="flex-wrap:wrap;">' + h + '</div>';
   }
   function blockersCard(r){
     if (!r.blockers.length) return '';
-    const rows = r.blockers.map(b => '<li><b>' + esc(b.ref) + '</b> — ' + esc(b.reason) + '</li>').join('');
+    const li = (b) => '<li><b>' + esc(b.ref) + '</b> — ' + esc(b.reason) + '</li>';
+    const liFrom = (b) => '<li><b>' + esc(b.ref) + '</b> — ' + esc(b.reason) + ' · <span style="color:var(--tt-muted);">since ' + esc(monthLabel(b.sinceMonth)) + '</span></li>';
+    const nv = r.blockers.filter(b => b.kind === 'no-version');
+    const thisMo = r.blockers.filter(b => b.kind !== 'no-version' && (!b.sinceMonth || b.sinceMonth >= state.month));
+    const carried = r.blockers.filter(b => b.kind !== 'no-version' && b.sinceMonth && b.sinceMonth < state.month);
+    const grp = (title, items, fmt) => items.length
+      ? '<div class="tt-asub" style="font-weight:600;margin-top:8px;">' + title + ' (' + items.length + ')</div><ul class="tt-delpanel-list">' + items.map(fmt).join('') + '</ul>' : '';
+    const body = grp('Arose this month', thisMo, li) + grp('Carried over — still unpaid from earlier months', carried, liFrom) + grp('Missing split configuration', nv, li);
     return '<div class="tt-sbblock"><div class="tt-delpanel-hd" style="color:var(--tt-amber);">Not settled this month (' + r.blockers.length + ')</div>' +
       '<div class="tt-asub">These trips have ended but aren’t recognizable yet — they’ll settle in whatever month they become fully paid / finalized. Nothing is lost.</div>' +
-      '<ul class="tt-delpanel-list">' + rows + '</ul></div>';
+      body + '</div>';
   }
   function partnerTable(r){
     if (!r.partners.length) return '<div class="tt-card"><div class="tt-empty">Nothing to settle in ' + esc(state.month) + '.</div></div>';

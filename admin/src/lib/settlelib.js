@@ -7,19 +7,26 @@
 // An expense reduces its category's pot; if a partner paid it they're reimbursed in
 // full, if it was paid from the pot (paid_by_user_id null) there's no reimbursement.
 //
-// NEGATIVE-MONTH CARRY-FORWARD (per pot, single-hop chain). If a pot's net for the
-// month is negative it distributes ₹0 and carries that negative into the SAME pot next
-// month, where it nets against that month's net before anyone is paid. Carry accumulates
-// through consecutive negative months (each month's carry-out already folds in the
-// previous one), so a month only ever reads the immediately-preceding month's carry.
-// Travel and car carry SEPARATELY (different memberships — a car loss never touches the
-// travel pot). Reimbursements are ALWAYS paid in their own month; only the shared pot
-// loss carries. The carry is derived purely from the data (rolled forward from the first
-// active month), so nothing extra is stored — settle-in-order (enforced in the UI)
-// guarantees each month is finalized before the next. Mechanically, the carry is applied
-// as a per-member equal deduction R = rawPotNet − distributed on top of the existing raw
-// per-booking shares, so a month with no carry and a non-negative pot computes EXACTLY as
-// before (R = 0) and never goes stale.
+// PER-POT RUNNING BALANCE + REIMBURSEMENT WATERFALL (travel and car SEPARATELY — different
+// memberships, so a car loss/claim never touches the travel pot). Each pot carries a signed
+// running balance plus a FIFO queue of unpaid partner reimbursement claims, rolled forward
+// from the first active month (see rollForward). Each month, per pot:
+//   1. balance += booking net (incl. reversals) − pot-paid expenses (null payer).
+//   2. Append this month's partner-paid expense claims (FIFO by date, then id) behind any
+//      already carried.
+//   3. Pay claims OLDEST-FIRST, ALL-OR-NOTHING, BLOCKING: pay the oldest in full while the
+//      balance covers it; stop at the first it cannot (newer claims wait behind it).
+//   4. If any claim is still pending → RESERVE: distribute ₹0 and carry the whole balance
+//      forward (a positive balance accumulates toward the claim). Otherwise distribute
+//      max(0, balance) and carry min(0, balance) as a loss.
+// So reimbursements are paid only out of a pot's positive overflow, after its carried losses
+// are covered and before any profit is split; an unaffordable claim (and the positive balance
+// reserved for it) carries forward until a later month can cover it in full. Pot-paid expenses
+// are unchanged — pure pot reductions that carry as losses. Everything is derived purely from
+// the data (no stored carry), so months must be settled oldest-first (each reads the previous
+// finalized month). A month with no carried balance, no carried claim, every claim paid and a
+// non-negative pot distributes EXACTLY the ordinary per-booking split (matching the non-carry
+// case), so such a month never goes stale.
 //
 // detail[] and blockers[] carry rich per-booking fields (customer, dates, cost
 // components, per-partner shares, payments-to-date) so a PDF can render a full
@@ -85,8 +92,8 @@ function recognizeMonth(data, month, poolsOnly){
   const linkedCar = {}; car.forEach(c => { if (c.origin === 'travel' && c.travel_booking_id != null) linkedCar[c.travel_booking_id] = c; });
 
   const per = {}; const ensure = (uid) => (per[uid] = per[uid] || { travel: 0, car: 0, reimburse: 0 });
-  const pools = { travelNet: 0, carNet: 0, travelExp: 0, carExp: 0, reimburse: 0 };
-  const blockers = [], detail = [];
+  const pools = { travelNet: 0, carNet: 0, travelExp: 0, carExp: 0, travelPotExp: 0, carPotExp: 0 };
+  const blockers = [], detail = [], claims = [];
   function addPool(agg, net, members, seed, sign){
     if (!members) return null;
     const d = distribute(net, members, seed);
@@ -160,22 +167,31 @@ function recognizeMonth(data, month, poolsOnly){
   });
 
   // ---- expenses dated in the month ----
+  // Pot reduction is shared among the pot's members (ordinary-path per-partner shares).
+  // A pot-paid expense (null payer) reduces the pot with no reimbursement; a partner-paid
+  // expense becomes a reimbursement CLAIM, settled by the waterfall in computeSettlement
+  // (paid only from positive overflow — no longer always paid in its own month).
   expenses.forEach(e => {
     if (ym(e.date) !== month) return;
     const stream = e.category === 'agency' ? 'travel' : 'car', amt = num(e.amount) || 0;
     const members = resolveMembers(versions, stream, e.date);
     let sh = null;
     if (!members) { if (!poolsOnly) blockers.push({ kind: 'no-version', ref: 'expense #' + e.id, reason: 'no ' + stream + ' split version at ' + e.date }); }
-    else { if (stream === 'travel') pools.travelExp += amt; else pools.carExp += amt; if (!poolsOnly) sh = addPool(stream, amt, members, e.id, -1); }
-    // reimburse the payer — UNLESS it was paid from the pot (paid_by_user_id null):
-    // then there's no reimbursement, so the pot reduction above is the whole effect.
-    if (e.paid_by_user_id != null) { pools.reimburse += amt; if (!poolsOnly) ensure(e.paid_by_user_id).reimburse += amt; }
+    else {
+      if (stream === 'travel') pools.travelExp += amt; else pools.carExp += amt;
+      if (e.paid_by_user_id == null) { if (stream === 'travel') pools.travelPotExp += amt; else pools.carPotExp += amt; }
+      if (!poolsOnly) sh = addPool(stream, amt, members, e.id, -1);
+    }
+    if (e.paid_by_user_id != null) claims.push({ stream, amount: amt, payer: e.paid_by_user_id, date: e.date, id: e.id });
     if (!poolsOnly) detail.push({ pool: stream, kind: 'expense', ref: 'expense #' + e.id, id: e.id, btype: 'expense',
       reason: e.reason, category: e.category, date: e.date, amount: amt, paidBy: e.paid_by_user_id,
-      net: -amt, shares: applySign(sh, -1), reimburse: amt });
+      net: -amt, shares: applySign(sh, -1), reimburse: e.paid_by_user_id != null ? amt : 0 });
   });
 
-  // ---- blockers: trips that have ended but aren't recognizable yet (month-agnostic) ----
+  // ---- blockers: trips that have ended but aren't recognizable yet. Attributed to the
+  // month the trip ENDED (sinceMonth) and surfaced from that month onward (up to the one
+  // being viewed) — so a blocker appears the month it arises and then rolls forward until
+  // the booking is fully paid, instead of showing on every month at once.
   if (!poolsOnly) {
     const todayStr = new Date().toISOString().slice(0, 10);
     travel.concat(car.filter(c => c.origin === 'standalone')).forEach(b => {
@@ -186,16 +202,17 @@ function recognizeMonth(data, month, poolsOnly){
       const paid = pays.reduce((s, p) => s + (num(p.amount) || 0), 0);
       const fp = fullPaidMonth(g, bookDate(b), pays);
       const when = b.end_date || b.start_date || '';
-      if (fp == null && when && when <= todayStr)
+      const em = ym(when);
+      if (fp == null && when && when <= todayStr && em <= month)
         blockers.push({ kind: 'unrecognized', ref: b.display_id, reason: g == null ? 'amount pending (enter distance)' : 'not fully paid',
           btype: isTravel ? 'travel' : 'car', customer: isTravel ? b.customer_name : (b.vendor_name || null),
-          route: isTravel ? null : b.route, start: b.start_date, end: b.end_date,
+          route: isTravel ? null : b.route, start: b.start_date, end: b.end_date, sinceMonth: em,
           gross: g, paid, outstanding: g == null ? null : (g - paid),
           payments: pays.map(p => ({ amount: num(p.amount) || 0, on: p.received_on, note: p.note })) });
     });
   }
 
-  return { pools, per, detail, blockers };
+  return { pools, per, detail, blockers, claims };
 }
 
 // Distinct YYYY-MM months that carry any activity (bookings, payments, expenses,
@@ -211,71 +228,113 @@ function monthsWithActivity(data){
   return [...set].sort();
 }
 
-// Carry-forward INTO `month`, per pot (≤ 0 each). Rolls every earlier active month
-// forward: each pot's (net − exp) plus its running carry; the negative leftover becomes
-// the next month's carry-in. Single value per pot because each month already folded in
-// the previous. Returns { travel, car }.
-export function carryInto(data, month){
+// One pot's monthly waterfall, given its carry-in state. Pure, and the single source of
+// truth for the carry math (used by both rollForward and computeSettlement).
+//   stateIn = { balance (signed), pending[] (FIFO claims carried in) }
+//   net     = this month's recognized booking net for the pot (incl. reversals)
+//   potExp  = this month's POT-PAID expenses for the pot (null payer — reduce the pot)
+//   claims  = this month's PARTNER-PAID expense claims [{ amount, payer, date, id }]
+// Returns { dist, balanceOut, pending[], paid[] } — see the header note for the rules.
+export function stepPot(stateIn, net, potExp, claims){
+  let bal = stateIn.balance + net - potExp;
+  const queue = stateIn.pending.concat(
+    claims.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || (a.id - b.id))
+  );
+  const paid = [];
+  let i = 0;
+  while (i < queue.length && bal >= queue[i].amount) { bal -= queue[i].amount; paid.push(queue[i]); i++; }
+  const pending = queue.slice(i);
+  let dist, balanceOut;
+  if (pending.length === 0) { dist = Math.max(0, bal); balanceOut = Math.min(0, bal); }
+  else { dist = 0; balanceOut = bal; }   // reserve the whole balance toward the pending claim
+  return { dist, balanceOut, pending, paid };
+}
+
+// Roll every earlier active month forward to get each pot's carry-in state for `month`:
+// { balance (signed), pending[] (FIFO claims) }. Pure — derived entirely from the data
+// (no stored carry), which is why months settle oldest-first (each reads the previous
+// finalized month). Returns { travel, car }.
+export function rollForward(data, month){
   const months = monthsWithActivity(data).filter(m => m < month);
-  let carry = { travel: 0, car: 0 };
+  let st = { travel: { balance: 0, pending: [] }, car: { balance: 0, pending: [] } };
   for (const m of months){
-    const { pools } = recognizeMonth(data, m, true);
-    const tp = (pools.travelNet - pools.travelExp) + carry.travel;
-    const cp = (pools.carNet - pools.carExp) + carry.car;
-    carry = { travel: Math.min(0, tp), car: Math.min(0, cp) };
+    const { pools, claims } = recognizeMonth(data, m, true);
+    const tv = stepPot(st.travel, pools.travelNet, pools.travelPotExp, claims.filter(c => c.stream === 'travel'));
+    const cv = stepPot(st.car,    pools.carNet,    pools.carPotExp,    claims.filter(c => c.stream === 'car'));
+    st = { travel: { balance: tv.balanceOut, pending: tv.pending },
+           car:    { balance: cv.balanceOut, pending: cv.pending } };
   }
-  return carry;
+  return st;
 }
 
 // data = { travel, car, payments, expenses, versions, users, settlements }
 export function computeSettlement(data, month){
   const versions = data.versions || [], users = data.users || [], settlements = data.settlements || [];
-  const { pools, per, detail, blockers } = recognizeMonth(data, month, false);
+  const { pools, per, detail, blockers, claims } = recognizeMonth(data, month, false);
 
-  // ---- per-pot negative carry-forward ----
-  const carryIn = carryInto(data, month);
+  // ---- per-pot running balance + reimbursement waterfall ----
+  const stIn = rollForward(data, month);
   const [yy, mm] = month.split('-').map(Number);
   const monthEnd = month + '-' + String(new Date(yy, mm, 0).getDate()).padStart(2, '0');
   const travelMembers = resolveMembers(versions, 'travel', monthEnd) || [];
   const carMembers = resolveMembers(versions, 'car', monthEnd) || [];
-  const travelPotRaw = pools.travelNet - pools.travelExp;
-  const carPotRaw = pools.carNet - pools.carExp;
   const seed = yy * 12 + (mm - 1);
   const ensure = (uid) => (per[uid] = per[uid] || { travel: 0, car: 0, reimburse: 0 });
-  // Apply carry to one pot. With NO carry-in and a non-negative pot, the raw per-booking
-  // shares already in `per` are kept verbatim — so an ordinary month computes exactly as
-  // before and never goes stale. Otherwise the pot's shares are REBUILT as a clean equal
-  // split of what is actually distributed (max(0, net + carryIn)) among the month's
-  // members; the negative leftover carries out. Reimbursements are never touched.
-  function applyCarry(agg, potRaw, carryInV, members){
-    const eff = potRaw + carryInV;
-    const dist = Math.max(0, eff), carryOut = Math.min(0, eff);
-    if (!(carryInV === 0 && potRaw >= 0)) {
+
+  const tv = stepPot(stIn.travel, pools.travelNet, pools.travelPotExp, claims.filter(c => c.stream === 'travel'));
+  const cv = stepPot(stIn.car,    pools.carNet,    pools.carPotExp,    claims.filter(c => c.stream === 'car'));
+
+  // Finalize one pot's per-partner PROFIT shares. ORDINARY (no carried balance, no carried
+  // claim, every claim paid this month, pot non-negative ⇒ balanceOut 0) keeps the per-booking
+  // / per-expense shares recognizeMonth already built (dist == net − all expenses). Otherwise
+  // the pot's shares are REBUILT as a clean equal split of what is actually distributed, seeded
+  // by the month, among the month's members. Reimbursements are credited separately (from paid).
+  function finalizePot(agg, stateIn, step, members){
+    const ordinary = stateIn.balance === 0 && stateIn.pending.length === 0
+                     && step.pending.length === 0 && step.balanceOut === 0;
+    if (!ordinary) {
       for (const uid in per) per[uid][agg] = 0;
-      const split = distribute(dist, members, seed);
+      const split = distribute(step.dist, members, seed);
       for (const uid in split) ensure(uid)[agg] = split[uid];
     }
-    return { dist, carryOut };
   }
-  const tv = applyCarry('travel', travelPotRaw, carryIn.travel, travelMembers);
-  const cv = applyCarry('car', carPotRaw, carryIn.car, carMembers);
-  const travelDist = tv.dist, carDist = cv.dist;
-  const carryOut = { travel: tv.carryOut, car: cv.carryOut };
-  new Set([...travelMembers, ...carMembers]).forEach(uid => ensure(uid));
+  finalizePot('travel', stIn.travel, tv, travelMembers);
+  finalizePot('car',    stIn.car,    cv, carMembers);
 
-  // expose carry to the UI / PDF
+  // reimbursements PAID this month = affordable this-month claims + any carried ones now covered
+  const paidAll = tv.paid.concat(cv.paid);
+  paidAll.forEach(c => { ensure(c.payer).reimburse += c.amount; });
+  const reimbursePaid = paidAll.reduce((s, c) => s + c.amount, 0);
+  new Set([...travelMembers, ...carMembers, ...paidAll.map(c => c.payer)]).forEach(uid => ensure(uid));
+
+  const sumAmt = (arr) => arr.reduce((s, c) => s + c.amount, 0);
+  // expose the balance / carry / reimbursement state to the UI / PDF
   Object.assign(pools, {
-    travelPotRaw, carPotRaw,
-    carryInTravel: carryIn.travel, carryInCar: carryIn.car,
-    carryOutTravel: carryOut.travel, carryOutCar: carryOut.car,
-    travelDist, carDist,
+    travelPotRaw: pools.travelNet - pools.travelExp, carPotRaw: pools.carNet - pools.carExp,
+    travelDist: tv.dist, carDist: cv.dist,
+    reimburse: reimbursePaid,
+    reimbursePaidTravel: sumAmt(tv.paid), reimbursePaidCar: sumAmt(cv.paid),
+    // signed running balance per pot
+    balanceInTravel: stIn.travel.balance, balanceInCar: stIn.car.balance,
+    balanceOutTravel: tv.balanceOut, balanceOutCar: cv.balanceOut,
+    // loss portion only (≤ 0) — what the existing summary / PDF read
+    carryInTravel: Math.min(0, stIn.travel.balance), carryInCar: Math.min(0, stIn.car.balance),
+    carryOutTravel: Math.min(0, tv.balanceOut), carryOutCar: Math.min(0, cv.balanceOut),
+    // positive balance reserved for a still-pending claim (≥ 0)
+    reservedTravel: tv.pending.length ? Math.max(0, tv.balanceOut) : 0,
+    reservedCar: cv.pending.length ? Math.max(0, cv.balanceOut) : 0,
+    // partner reimbursement claims deferred to a later month (carried OUT) and carried IN
+    reimburseDeferredTravel: sumAmt(tv.pending), reimburseDeferredCar: sumAmt(cv.pending),
+    pendingClaimsTravel: tv.pending, pendingClaimsCar: cv.pending,
+    pendingInTravel: stIn.travel.pending, pendingInCar: stIn.car.pending,
+    paidClaimsTravel: tv.paid, paidClaimsCar: cv.paid,
   });
 
-  // carry entries in the detail ledger (for the breakdown)
-  if (carryIn.travel < 0) detail.push({ btype: 'carry', pool: 'travel', kind: 'carry-in', amount: carryIn.travel });
-  if (carryIn.car < 0)    detail.push({ btype: 'carry', pool: 'car',    kind: 'carry-in', amount: carryIn.car });
-  if (carryOut.travel < 0) detail.push({ btype: 'carry', pool: 'travel', kind: 'carry-out', amount: carryOut.travel });
-  if (carryOut.car < 0)    detail.push({ btype: 'carry', pool: 'car',    kind: 'carry-out', amount: carryOut.car });
+  // carry entries in the detail ledger — loss portion (unchanged for the existing breakdown)
+  if (pools.carryInTravel < 0) detail.push({ btype: 'carry', pool: 'travel', kind: 'carry-in', amount: pools.carryInTravel });
+  if (pools.carryInCar < 0)    detail.push({ btype: 'carry', pool: 'car',    kind: 'carry-in', amount: pools.carryInCar });
+  if (pools.carryOutTravel < 0) detail.push({ btype: 'carry', pool: 'travel', kind: 'carry-out', amount: pools.carryOutTravel });
+  if (pools.carryOutCar < 0)    detail.push({ btype: 'carry', pool: 'car',    kind: 'carry-out', amount: pools.carryOutCar });
 
   // ---- partners + staleness vs existing settlement snapshots ----
   const nameOf = (uid) => { const u = users.find(x => x.id === uid); return u ? u.name : ('#' + uid); };

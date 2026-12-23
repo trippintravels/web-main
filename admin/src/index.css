@@ -25,7 +25,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-logo{width:34px; height:34px; flex:none; display:inline-block; background:var(--tt-navy-900);
   -webkit-mask:url('/logo-mark-sm.png') center/contain no-repeat; mask:url('/logo-mark-sm.png') center/contain no-repeat;}
 #dash-root .tt-word{font-family:var(--tt-serif); color:var(--tt-ink); font-size:19px; letter-spacing:.14em; font-weight:700;}
-#dash-root .tt-acct-top{display:flex; align-items:center; gap:10px;}
+#dash-root .tt-acct-top{display:flex; align-items:center; gap:10px; position:relative;}
 #dash-root .tt-greet{font-size:15px; font-weight:600; color:var(--tt-ink);}
 #dash-root .tt-av-top{width:34px; height:34px; border-radius:50%; flex:none; display:grid; place-items:center;
   background:var(--tt-navy-700); color:#fff; font-family:var(--tt-serif); font-size:15px;}
@@ -118,9 +118,17 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-nav:hover{background:var(--tt-cream-3);}
 #dash-root .tt-nav.on{color:var(--tt-navy-900); font-weight:600; background:var(--tt-cream-3);}
 #dash-root .tt-nav.on svg{opacity:1; color:var(--tt-terra);}
-#dash-root .tt-logout{margin-top:18px; color:var(--tt-bad); text-decoration:none;}
-#dash-root .tt-logout svg{opacity:.85;}
-#dash-root .tt-logout:hover{background:var(--tt-bad-tint); color:var(--tt-bad);}
+/* ---- account menu (top-bar avatar dropdown) ---- */
+#dash-root .tt-acct-btn{display:flex; align-items:center; gap:10px; background:none; border:0; cursor:pointer;
+  padding:4px 5px 4px 16px; border-radius:999px; font-family:inherit; color:inherit;}
+#dash-root .tt-acct-btn:hover{background:var(--tt-cream-3);}
+#dash-root .tt-acct-menu{position:absolute; right:0; top:calc(100% + 8px); min-width:168px; z-index:60;
+  background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r-sm);
+  box-shadow:0 10px 28px oklch(21% 0.025 258 / 0.16); padding:6px;}
+#dash-root .tt-acct-item{display:flex; align-items:center; gap:10px; padding:9px 11px; border-radius:var(--tt-r-sm);
+  color:var(--tt-bad); text-decoration:none; font-size:13.5px; font-weight:500; cursor:pointer;}
+#dash-root .tt-acct-item svg{width:17px; height:17px; flex:none; opacity:.85;}
+#dash-root .tt-acct-item:hover{background:var(--tt-bad-tint);}
 /* ---- sidebar collapse (desktop icon rail; see app.js) ---- */
 #dash-root .tt-collapse{display:flex; align-items:center; gap:11px; flex:none; padding:11px; border:0;
   border-top:1px solid var(--tt-line); background:none; cursor:pointer; font-family:inherit; font-size:13px;

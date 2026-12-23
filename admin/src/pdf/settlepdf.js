@@ -39,17 +39,24 @@ export async function buildSettlementDoc(data, month, opts){
   const P = r.pools;
   const travelPot = P.travelDist, carPot = P.carDist;
   const total = travelPot + carPot + P.reimburse;
+  // Expenses shown against a pot = pot-paid expenses + partner-paid expenses REIMBURSED this
+  // month. A deferred partner-paid expense hasn't left the pot yet, so it isn't shown here —
+  // it's listed under the carried-forward note. With this, each row reconciles:
+  // Gross − Expenses + Carried-in = Pays out.
+  const travelExpShown = P.travelPotExp + P.reimbursePaidTravel;
+  const carExpShown = P.carPotExp + P.reimbursePaidCar;
   const potCell = (t, o) => Object.assign({ text: t, fontSize: 8.5 }, o || {});
   const dash = { text: '—', color: PDF.muted, fontSize: 8.5, alignment: 'right' };
-  const ci = (v) => (v < 0 ? potCell(m(v), { alignment: 'right' }) : dash);
+  // carried-in balance: a negative loss, or a positive balance reserved from last month
+  const ci = (v) => (v !== 0 ? potCell(m(v), { alignment: 'right' }) : dash);
   const potsTable = {
     table: {
       headerRows: 1,
       widths: ['*', 'auto', 'auto', 'auto', 'auto'],
       body: [
         [{ text: 'Pool', style: 'th' }, { text: 'Gross', style: 'th', alignment: 'right' }, { text: 'Expenses', style: 'th', alignment: 'right' }, { text: 'Carried in', style: 'th', alignment: 'right' }, { text: 'Pays out', style: 'th', alignment: 'right' }],
-        [potCell('Travel pot', { bold: true }), potCell(m(P.travelNet), { alignment: 'right' }), potCell(m(P.travelExp), { alignment: 'right' }), ci(P.carryInTravel), potCell(m(travelPot), { bold: true, alignment: 'right' })],
-        [potCell('Car pot', { bold: true }), potCell(m(P.carNet), { alignment: 'right' }), potCell(m(P.carExp), { alignment: 'right' }), ci(P.carryInCar), potCell(m(carPot), { bold: true, alignment: 'right' })],
+        [potCell('Travel pot', { bold: true }), potCell(m(P.travelNet), { alignment: 'right' }), potCell(m(travelExpShown), { alignment: 'right' }), ci(P.balanceInTravel), potCell(m(travelPot), { bold: true, alignment: 'right' })],
+        [potCell('Car pot', { bold: true }), potCell(m(P.carNet), { alignment: 'right' }), potCell(m(carExpShown), { alignment: 'right' }), ci(P.balanceInCar), potCell(m(carPot), { bold: true, alignment: 'right' })],
         [potCell('Reimbursements', { bold: true }), dash, dash, dash, potCell(m(P.reimburse), { bold: true, alignment: 'right' })],
         [potCell('Month total', { bold: true, color: PDF.ink }), potCell('', {}), potCell('', {}), potCell('', {}), potCell(m(total), { bold: true, color: PDF.ink, alignment: 'right' })],
       ],
@@ -62,6 +69,27 @@ export async function buildSettlementDoc(data, month, opts){
     ? { text: 'Carried forward to ' + monthLabel(nextMonthOf(month)) + ': '
         + [P.carryOutTravel < 0 ? 'travel ' + m(P.carryOutTravel) : null, P.carryOutCar < 0 ? 'car ' + m(P.carryOutCar) : null].filter(Boolean).join(', ')
         + ' — this pot ended negative; the loss is recovered from that pot’s profit next month (nobody pays in).', style: 'note', margin: [0, 4, 0, 0] }
+    : null;
+  // deferred reimbursements: partner-paid costs this pot can't repay in full yet
+  const deferDefs = []
+    .concat((P.pendingClaimsTravel || []).map(c => ({ amount: c.amount, payer: c.payer, date: c.date, id: c.id, pot: 'travel' })))
+    .concat((P.pendingClaimsCar || []).map(c => ({ amount: c.amount, payer: c.payer, date: c.date, id: c.id, pot: 'car' })));
+  const deferredIds = new Set(deferDefs.map(c => c.id));
+  const reservedTotal = (P.reservedTravel || 0) + (P.reservedCar || 0);
+  const deferNote = deferDefs.length
+    ? { text: 'Reimbursements carried forward to ' + monthLabel(nextMonthOf(month)) + ': '
+        + deferDefs.map(c => nameOf(c.payer) + ' ' + m(c.amount) + ' (' + c.pot + ', from ' + monthLabel(String(c.date).slice(0, 7)) + ')').join('; ')
+        + (reservedTotal > 0 ? ' — ' + m(reservedTotal) + ' is held in the pot(s) toward these' : '')
+        + '. A partner-paid cost is repaid only once its pot can cover the claim in full (oldest first); until then it waits and the pot holds its positive balance.', style: 'note', margin: [0, 4, 0, 0] }
+    : null;
+  // reimbursements carried over from earlier months and PAID this month
+  const paidCarried = []
+    .concat((P.paidClaimsTravel || []).map(c => ({ amount: c.amount, payer: c.payer, date: c.date, pot: 'travel' })))
+    .concat((P.paidClaimsCar || []).map(c => ({ amount: c.amount, payer: c.payer, date: c.date, pot: 'car' })))
+    .filter(c => String(c.date).slice(0, 7) < month);
+  const paidCarriedNote = paidCarried.length
+    ? { text: 'Includes reimbursements carried over from earlier months, now paid: '
+        + paidCarried.map(c => nameOf(c.payer) + ' ' + m(c.amount) + ' (' + c.pot + ', from ' + monthLabel(String(c.date).slice(0, 7)) + ')').join('; ') + '.', style: 'note', margin: [0, 4, 0, 0] }
     : null;
 
   // ---- partner split table ----
@@ -101,11 +129,18 @@ export async function buildSettlementDoc(data, month, opts){
     sharesLine(d.shares),
   ]));
 
-  const expBlocks = expD.map(d => block([
-    { text: [ { text: refTag(d), bold: true, color: PDF.ink }, { text: '   ' + (d.reason || '—') + '  ·  ' + (d.category === 'agency' ? 'travel' : 'car') + ' pot  ·  ' + fmtDate(d.date), color: PDF.muted } ] },
-    { text: 'Amount ' + m(d.amount) + '  (reduces ' + (d.category === 'agency' ? 'travel' : 'car') + ' pot)' + (d.paidBy != null ? '  ·  reimburses ' + nameOf(d.paidBy) + ' ' + m(d.reimburse) : '  ·  paid from the pot (no reimbursement)'), fontSize: 8.5 },
-    sharesLine(d.shares),
-  ]));
+  const expBlocks = expD.map(d => {
+    const pot = d.category === 'agency' ? 'travel' : 'car';
+    const deferred = d.paidBy != null && deferredIds.has(d.id);
+    const payLine = d.paidBy == null ? '  ·  paid from the pot (no reimbursement)'
+      : deferred ? '  ·  reimbursement to ' + nameOf(d.paidBy) + ' ' + m(d.amount) + ' deferred — paid once the ' + pot + ' pot can cover it'
+      : '  ·  reimburses ' + nameOf(d.paidBy) + ' ' + m(d.reimburse);
+    return block([
+      { text: [ { text: refTag(d), bold: true, color: PDF.ink }, { text: '   ' + (d.reason || '—') + '  ·  ' + pot + ' pot  ·  ' + fmtDate(d.date), color: PDF.muted } ] },
+      { text: 'Amount ' + m(d.amount) + (deferred ? '  (deferred — not yet taken from the ' + pot + ' pot)' : '  (reduces ' + pot + ' pot)') + payLine, fontSize: 8.5 },
+      deferred ? null : sharesLine(d.shares),
+    ]);
+  });
 
   const carryBlocks = carryD.map(d => block([
     { text: [ { text: (d.kind === 'carry-in' ? 'Carried in' : 'Carried out') + '  ·  ' + (d.pool === 'travel' ? 'travel' : 'car') + ' pot', bold: true, color: PDF.ink }, { text: '   ' + m(d.amount), color: PDF.muted } ] },
@@ -118,7 +153,7 @@ export async function buildSettlementDoc(data, month, opts){
   const unrec = r.blockers.filter(b => b.kind === 'unrecognized');
   const noVer = r.blockers.filter(b => b.kind === 'no-version');
   const unrecBlocks = unrec.map(b => block([
-    { text: [ { text: b.ref, bold: true, color: PDF.ink }, { text: '   ' + (b.customer || b.route || '—') + '  ·  ' + span(b.start, b.end), color: PDF.muted } ] },
+    { text: [ { text: b.ref, bold: true, color: PDF.ink }, { text: '   ' + (b.customer || b.route || '—') + '  ·  ' + span(b.start, b.end) + (b.sinceMonth && b.sinceMonth < month ? '  ·  carried over since ' + monthLabel(b.sinceMonth) : ''), color: PDF.muted } ] },
     { text: 'Reason: ' + b.reason + '.   Gross ' + (b.gross == null ? 'pending' : m(b.gross)) + '  ·  paid ' + m(b.paid) + '  ·  outstanding ' + (b.outstanding == null ? '—' : m(b.outstanding)), fontSize: 8.5 },
     { text: 'Payments: ' + (b.payments && b.payments.length ? b.payments.map(p => fmtDate(p.on) + ' ' + m(p.amount) + (p.note ? ' (' + p.note + ')' : '')).join('  ·  ') : 'none recorded'), style: 'note' },
   ]));
@@ -128,6 +163,8 @@ export async function buildSettlementDoc(data, month, opts){
   content.push({ text: 'Summary', style: 'sectionH' });
   content.push(potsTable);
   if (carryNote) content.push(carryNote);
+  if (deferNote) content.push(deferNote);
+  if (paidCarriedNote) content.push(paidCarriedNote);
   content.push({ text: 'Partner split', style: 'sectionH' });
   content.push(partnerTable);
   content.push({ text: 'This split is equal among each pot’s partners for the month; a booking is recognized the month it becomes fully paid.', style: 'note', margin: [0, 4, 0, 0] });
