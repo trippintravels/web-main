@@ -1,0 +1,7 @@
+/* Trippin' Travels — Admin motion. Keyframes used by components (spinner, form-modal
+ * pop/up) plus the reduced-motion fallback. Imported by index.css; keyframe names are
+ * global, components reference them via their own `animation:` rules. */
+@keyframes tt-rot{to{transform:rotate(360deg);}}
+@keyframes tt-fm-pop{from{opacity:0; transform:translateY(8px) scale(.985);} to{opacity:1; transform:none;}}
+@keyframes tt-fm-up{from{transform:translateY(100%);} to{transform:translateY(0);}}
+@media (prefers-reduced-motion:reduce){ #dash-root *{transition:none !important;} }

@@ -5,9 +5,9 @@
 // letterhead (pdf.js buildDoc, confidential:false). Checked fields ALWAYS render,
 // even when blank (shown as "—") — nothing is skipped.
 
-import { get } from './api.js';
-import { buildDoc, downloadPdf, PDF } from './pdf.js';
-import { openModal } from './formmodal.js';
+import { get } from '@/api/client.js';
+import { buildDoc, downloadPdf, PDF } from '@/pdf/pdf.js';
+import { openModal } from '@/components/formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // "Rs " (not the ₹ glyph) — pdfmake's bundled Roboto lacks ₹, same as settlepdf.js.

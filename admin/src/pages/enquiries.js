@@ -2,7 +2,7 @@
 // notifier Worker). The submitted fields are READ-ONLY; the team only triages:
 // pick a status and add a free-text note. Saved via PATCH /admin/enquiries/:id
 // (Worker writable = status, note only). No create/delete, no conversion flow.
-import { get, patch } from './api.js';
+import { get, patch } from '@/api/client.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 

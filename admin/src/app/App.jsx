@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { SHELL_HTML, initApp } from './app.js';
+import { SHELL_HTML, initApp } from '@/app/app.js';
 
 export default function App() {
   const ran = useRef(false);

@@ -4,11 +4,11 @@
 // and optionally a fleet car (car_included → a linked car_bookings row, origin
 // 'travel', sharing the parent T#). Net/pending/amounts are FE-computed.
 // Cancelling a travel booking cascades the cancel to its linked car booking.
-import { get, post, patch } from './api.js';
-import { I, svg } from './icons.js';
-import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from './sortui.js';
-import { promptBookingPdf } from './bookingpdf.js';
-import { formModal, syncFormModal } from './formmodal.js';
+import { get, post, patch } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { promptBookingPdf } from '@/pdf/bookingpdf.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 const SORT_KEYS = { date: b => [b.start_date || b.end_date || '', b.end_date || b.start_date || ''], amount: b => b.booking_amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

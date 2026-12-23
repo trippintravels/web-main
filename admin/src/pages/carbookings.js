@@ -3,11 +3,11 @@
 // or distance; distance amount is PENDING until distance_km is entered at trip
 // end. Amount/net are computed on the frontend (same logic as dashlib.js).
 // Travel-origin rows take NO payments and only expose trip-end fields for edit.
-import { get, post, patch } from './api.js';
-import { I, svg } from './icons.js';
-import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from './sortui.js';
-import { promptBookingPdf } from './bookingpdf.js';
-import { formModal, syncFormModal } from './formmodal.js';
+import { get, post, patch } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { promptBookingPdf } from '@/pdf/bookingpdf.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 const SORT_KEYS = { date: c => [c.start_date || c.end_date || '', c.end_date || c.start_date || ''], amount: c => carAmount(c) };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

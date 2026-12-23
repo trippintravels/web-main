@@ -1,7 +1,7 @@
 // Pure data layer for the dashboard — turns raw API rows into the `D` object
 // the design's build/draw functions already consume. No DOM, no network here,
 // so it is unit-testable on its own.
-import { fullPaidMonth } from './settlelib.js';  // monthly revenue is cash-basis, aligned with the settlement engine
+import { fullPaidMonth } from '@/lib/settlelib.js';  // monthly revenue is cash-basis, aligned with the settlement engine
 
 const D0 = () => { const t = new Date(); t.setHours(0,0,0,0); return t; };
 const days = (s) => { if (!s) return null; const t = D0(); return Math.ceil((new Date(String(s).slice(0,10)) - t) / 864e5); };

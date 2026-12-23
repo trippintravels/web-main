@@ -4,10 +4,10 @@
 // is then reimbursed) or paid straight from the pot (paid_by_user_id = null → no
 // reimbursement, the pot just drops). Pot payer and category stay locked together.
 // All straightforward CRUD against /admin/expenses.
-import { get, post, patch, del } from './api.js';
-import { I, svg } from './icons.js';
-import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from './sortui.js';
-import { formModal, syncFormModal } from './formmodal.js';
+import { get, post, patch, del } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 const SORT_KEYS = { date: e => [e.date || ''], amount: e => e.amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

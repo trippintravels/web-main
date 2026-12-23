@@ -3,9 +3,9 @@
 // permit / road-tax / VLTD) plus free-form "additional" documents you label
 // yourself. Files go to R2; expiries feed the dashboard alerts. Additional
 // docs live as a JSON array in cars.extra_docs: [{label, key, expiry}].
-import { get, post, patch, upload, fetchBlobUrl, deleteFile } from './api.js';
-import { I, svg } from './icons.js';
-import { formModal, syncFormModal } from './formmodal.js';
+import { get, post, patch, upload, fetchBlobUrl, deleteFile } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const daysUntil = (d) => { if (!d) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.ceil((new Date(d) - t) / 864e5); };

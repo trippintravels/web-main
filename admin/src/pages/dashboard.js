@@ -1,10 +1,10 @@
 // Dashboard markup + logic, ported verbatim from the Claude Design artifact.
 // Step A: runs with the design's placeholder data. Step B wires it to the API.
 
-import { get, post, patch } from './api.js';
-import { computeD } from './dashlib.js';
-import { I, svg } from './icons.js';
-import { openModal } from './formmodal.js';
+import { get, post, patch } from '@/api/client.js';
+import { computeD } from '@/lib/dashlib.js';
+import { I, svg } from '@/components/icons.js';
+import { openModal } from '@/components/formmodal.js';
 
 const DASH_MAIN = `
       <div class="tt-loader" id="tt-loader"><div class="tt-spin"></div><div class="tt-loadtxt">brewing...</div></div>

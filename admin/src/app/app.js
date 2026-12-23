@@ -1,17 +1,17 @@
 // App shell: persistent top bar + sidebar, client-side routing, mobile drawer.
-import { I, svg } from './icons.js';
-import { get } from './api.js';
-import { renderDashboard } from './dashboard.js';
-import { renderPartners } from './partners.js';
-import { renderCars } from './cars.js';
-import { renderDrivers } from './drivers.js';
-import { renderCarBookings } from './carbookings.js';
-import { renderTravelBookings } from './travelbookings.js';
-import { renderPayments } from './payments.js';
-import { renderEnquiries } from './enquiries.js';
-import { renderExpenses } from './expenses.js';
-import { renderSettlements } from './settlements.js';
-import { setCurrentUser } from './session.js';
+import { I, svg } from '@/components/icons.js';
+import { get } from '@/api/client.js';
+import { renderDashboard } from '@/pages/dashboard.js';
+import { renderPartners } from '@/pages/partners.js';
+import { renderCars } from '@/pages/cars.js';
+import { renderDrivers } from '@/pages/drivers.js';
+import { renderCarBookings } from '@/pages/carbookings.js';
+import { renderTravelBookings } from '@/pages/travelbookings.js';
+import { renderPayments } from '@/pages/payments.js';
+import { renderEnquiries } from '@/pages/enquiries.js';
+import { renderExpenses } from '@/pages/expenses.js';
+import { renderSettlements } from '@/pages/settlements.js';
+import { setCurrentUser } from '@/app/session.js';
 
 export const SHELL_HTML = `<div class="tt">
   <div class="tt-top">

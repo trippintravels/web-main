@@ -1,27 +1,9 @@
 /* Trippin Travels — Admin. Design ported from Akash's Claude Design dashboard. */
+@import './design-system/tokens.css';
+@import './design-system/motion.css';
 body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root{min-height:100vh;}
 
-/* ============ Trippin' Travels — Admin (Unified Warm) · scoped to #dash-root ============ */
-#dash-root{
-  /* Azure Horizon — cool canvas, ocean-blue primary, teal / amber / green / red accents */
-  --tt-cream:#F2F6FC; --tt-cream-2:#E9F0FA; --tt-paper:#FFFFFF;
-  --tt-ink:#141C2E; --tt-ink-2:#3A465C; --tt-muted:#6B7689; --tt-faint:#9AA3B4;
-  --tt-line:#E3E9F3; --tt-line-2:#EEF2F9;
-  --tt-terra:#2563C9; --tt-terra-2:#3D7CE4; --tt-terra-tint:#DEE9FB;
-  --tt-gold:#D9961F; --tt-gold-tint:#F8EDD4;
-  --tt-olive:#1EA86A; --tt-olive-tint:#D8F2E6;
-  --tt-sky:#0EA5A5; --tt-sky-tint:#D4F0EF;
-  --tt-bad:#E23B52; --tt-bad-tint:#FADAE0; --tt-amber:#D9820F; --tt-amber-tint:#FBEBCF;
-  --tt-sans:'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
-  --tt-serif:'Hanken Grotesk', ui-sans-serif, system-ui, sans-serif;
-  --tt-sh-sm:0 1px 2px rgba(20,28,46,.05), 0 1px 1px rgba(20,28,46,.04);
-  --tt-sh:0 1px 2px rgba(20,28,46,.05), 0 10px 26px -16px rgba(20,28,46,.22);
-  --tt-sh-lift:0 2px 4px rgba(20,28,46,.07), 0 18px 40px -20px rgba(20,28,46,.30);
-  --tt-r:14px; --tt-r-sm:10px;
-  color:var(--tt-ink); font-family:var(--tt-sans);
-  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
-}
 #dash-root *{box-sizing:border-box;}
 /* all-sans display weights (Azure Horizon) — sans numerals need the weight the serif carried */
 #dash-root .tt-h1,#dash-root .tt-num,#dash-root .tt-stat .v,#dash-root .tt-when .d,#dash-root .tt-acct .av,
@@ -347,7 +329,6 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-loader{position:absolute; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:var(--tt-cream);}
 #dash-root .tt-spin{width:34px; height:34px; border-radius:50%; border:3px solid var(--tt-line); border-top-color:var(--tt-terra); animation:tt-rot .8s linear infinite;}
 #dash-root .tt-loadtxt{font-size:13px; color:var(--tt-muted);}
-@keyframes tt-rot{to{transform:rotate(360deg);}}
 /* ---- document rows (cars) ---- */
 #dash-root .tt-headl{display:flex; align-items:center; gap:14px;}
 #dash-root .tt-iconbtn{flex:none; width:38px; height:38px; border-radius:999px; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-ink); cursor:pointer; display:grid; place-items:center;}
@@ -399,7 +380,6 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
   #dash-root .tt-aitem{flex-wrap:wrap;} #dash-root .tt-atag{order:3;} #dash-root .tt-aact{order:4; margin-left:auto;}
 }
 @media (max-width:420px){ #dash-root .tt-primes{grid-template-columns:1fr;} #dash-root .tt-stats{grid-template-columns:1fr;} }
-@media (prefers-reduced-motion:reduce){ #dash-root *{transition:none !important;} }
 
 /* settlements: even vertical rhythm between the stacked summary bars */
 #dash-root .sb-stack{display:flex; flex-direction:column; gap:16px;}
@@ -420,7 +400,6 @@ html.tt-fm-lock, html.tt-fm-lock body{overflow:hidden;}
 #dash-root .tt-fm-ft .tt-ferr{margin:0 auto 0 0; text-align:left;}
 #dash-root .tt-fm-lead{font-size:13px; color:var(--tt-ink-2); line-height:1.5; margin:0 0 14px;}
 #dash-root .tt-fm-bd > .tt-pdfsec:first-of-type{padding-top:0;}
-@keyframes tt-fm-pop{from{opacity:0; transform:translateY(8px) scale(.985);} to{opacity:1; transform:none;}}
 
 @media (max-width:640px){
   #dash-root .tt-fm-ov{align-items:flex-end; padding:0;}
@@ -428,5 +407,4 @@ html.tt-fm-lock, html.tt-fm-lock body{overflow:hidden;}
   #dash-root .tt-fm-grab{display:block; width:40px; height:4px; border-radius:3px; background:var(--tt-line); margin:8px auto 0; flex:0 0 auto; cursor:grab;}
   #dash-root .tt-fm-hd{padding:10px 16px 14px; touch-action:none;}
   #dash-root .tt-fm-ft{padding:12px 16px calc(12px + env(safe-area-inset-bottom));}
-  @keyframes tt-fm-up{from{transform:translateY(100%);} to{transform:translateY(0);}}
 }

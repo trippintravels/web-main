@@ -1,9 +1,9 @@
 // Partners screen — the dashboard users AND the revenue-split configuration.
 // Partners are the split participants; changing a split writes a new
 // effective-dated version (past bookings keep the split in force at their time).
-import { get, post, patch } from './api.js';
-import { I, svg } from './icons.js';
-import { formModal, syncFormModal } from './formmodal.js';
+import { get, post, patch } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const today = () => new Date().toISOString().slice(0, 10);

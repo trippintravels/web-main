@@ -2,9 +2,9 @@
 // Identity (no expiry) and Licence (licence_expiry feeds the same expiry alerts
 // as the car documents). Files go to R2 under drivers/<id>/. Kept in one form
 // (only two docs) reusing the Cars document-row convention.
-import { get, post, patch, del, upload, fetchBlobUrl, deleteFile } from './api.js';
-import { I, svg } from './icons.js';
-import { formModal, syncFormModal } from './formmodal.js';
+import { get, post, patch, del, upload, fetchBlobUrl, deleteFile } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const daysUntil = (d) => { if (!d) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.ceil((new Date(d) - t) / 864e5); };

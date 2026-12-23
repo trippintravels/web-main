@@ -2,10 +2,10 @@
 // booking (exactly one, enforced by the DB CHECK + the Worker). pending/paid are
 // FE-computed: pending = booking amount − Σ payments. Travel-origin car bookings
 // take no payments (the customer pays the travel booking), so they're excluded.
-import { get, post, del } from './api.js';
-import { I, svg } from './icons.js';
-import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from './sortui.js';
-import { formModal, syncFormModal } from './formmodal.js';
+import { get, post, del } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { formModal, syncFormModal } from '@/components/formmodal.js';
 const SORT_KEYS = { date: p => [p.received_on || ''], amount: p => p.amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');

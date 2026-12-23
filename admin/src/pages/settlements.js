@@ -9,11 +9,11 @@
 // month changes or any figure moves (see sigOf). The signed-in partner is recorded
 // as settled_by. Downloading the breakdown is always available, incl. past/settled
 // months.
-import { get, post, del } from './api.js';
-import { I, svg } from './icons.js';
-import { computeSettlement } from './settlelib.js';
-import { downloadSettlementPdf } from './settlepdf.js';
-import { currentUserLabel } from './session.js';
+import { get, post, del } from '@/api/client.js';
+import { I, svg } from '@/components/icons.js';
+import { computeSettlement } from '@/lib/settlelib.js';
+import { downloadSettlementPdf } from '@/pdf/settlepdf.js';
+import { currentUserLabel } from '@/app/session.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const money = (n) => (n < 0 ? '−₹' : '₹') + Math.abs(Math.round(n || 0)).toLocaleString('en-IN');

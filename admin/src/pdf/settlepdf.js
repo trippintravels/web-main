@@ -2,8 +2,8 @@
 // output + raw bookings, wrapped in the standard letterhead (pdf.js). Keeps all
 // DOM/trigger logic out of settlelib.js. Money comes straight from the engine
 // (pools / partners / detail / blockers) — nothing is re-derived here.
-import { computeSettlement } from './settlelib.js';
-import { buildDoc, downloadPdf, PDF } from './pdf.js';
+import { computeSettlement } from '@/lib/settlelib.js';
+import { buildDoc, downloadPdf, PDF } from '@/pdf/pdf.js';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const SHORT  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
