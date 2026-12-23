@@ -109,36 +109,51 @@ export function renderMoneyFlow(main){
   }
 
   function payerOpts(sel){
-    let o = '<option value="pot"' + (sel === 'pot' ? ' selected' : '') + '>From the pot (no reimbursement)</option>';
+    let o = '<option value="pot"' + (sel === 'pot' ? ' selected' : '') + '>From the pot</option>';
     for (let k = 1; k <= pmax(); k++) { const v = 'u' + k; o += '<option value="' + v + '"' + (sel === v ? ' selected' : '') + '>P' + k + ' paid it</option>'; }
     return o;
   }
   function expRow(x, i, j){
-    return '<div class="tt-fgrid" style="margin-top:6px;">' +
-      '<label class="tt-field"><span>Amount</span><input type="number" min="0" step="1" inputmode="numeric" data-mf="eamt" data-i="' + i + '" data-j="' + j + '" value="' + esc(x.amt) + '" placeholder="\u20b9"></label>' +
-      '<label class="tt-field"><span>Pot</span><select data-mf="epot" data-i="' + i + '" data-j="' + j + '"><option value="car"' + (x.pot !== 'travel' ? ' selected' : '') + '>Car</option><option value="travel"' + (x.pot === 'travel' ? ' selected' : '') + '>Travel</option></select></label>' +
-      '<label class="tt-field"><span>Paid by</span><select data-mf="eby" data-i="' + i + '" data-j="' + j + '">' + payerOpts(x.by) + '</select></label>' +
-      '<button class="tt-abtn" data-mf="delexp" data-i="' + i + '" data-j="' + j + '" style="align-self:end;">Remove</button>' +
+    return '<div class="mf-exp">' +
+      '<input class="mf-inp" type="number" min="0" step="1" inputmode="numeric" data-mf="eamt" data-i="' + i + '" data-j="' + j + '" value="' + esc(x.amt) + '" placeholder="\u20b9 amount" aria-label="Expense amount">' +
+      '<select class="mf-inp" data-mf="epot" data-i="' + i + '" data-j="' + j + '" aria-label="Pot"><option value="car"' + (x.pot !== 'travel' ? ' selected' : '') + '>Car</option><option value="travel"' + (x.pot === 'travel' ? ' selected' : '') + '>Travel</option></select>' +
+      '<select class="mf-inp" data-mf="eby" data-i="' + i + '" data-j="' + j + '" aria-label="Paid by">' + payerOpts(x.by) + '</select>' +
+      '<button class="mf-x" data-mf="delexp" data-i="' + i + '" data-j="' + j + '" aria-label="Remove expense" title="Remove">\u00d7</button>' +
       '</div>';
   }
-  function monthCard(mo, i){
-    const exps = mo.exps.length ? mo.exps.map((x, j) => expRow(x, i, j)).join('') : '<div class="tt-asub">No expenses.</div>';
-    return '<div class="tt-card" style="margin-bottom:14px;">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b>' + ymLabel(i) + '</b>' +
-        '<button class="tt-abtn" data-mf="delmonth" data-i="' + i + '">Remove month</button></div>' +
-      '<div class="tt-fgrid">' +
-        '<label class="tt-field"><span>Travel profit (net)</span><input type="number" step="1" inputmode="numeric" data-mf="t" data-i="' + i + '" value="' + esc(mo.t) + '" placeholder="\u20b9"></label>' +
-        '<label class="tt-field"><span>Car profit (net)</span><input type="number" step="1" inputmode="numeric" data-mf="c" data-i="' + i + '" value="' + esc(mo.c) + '" placeholder="\u20b9"></label>' +
+  function monthCard(mo, i, data){
+    const hasExp = mo.exps.length > 0;
+    const addBtn = '<button class="tt-abtn soft" data-mf="addexp" data-i="' + i + '">+ Add expense</button>';
+    // No expenses yet → "Expenses … [+ Add]" on one line. Once added → header + full-width
+    // rows (each with a delete), and the Add button drops to its own line below.
+    const expSection = hasExp
+      ? '<div class="mf-explabel">Expenses</div>' +
+        '<div class="mf-exp mf-exp-hd"><span>Amount</span><span>Pot</span><span>Paid by</span><span></span></div>' +
+        mo.exps.map((x, j) => expRow(x, i, j)).join('') +
+        '<div class="mf-addexp-row">' + addBtn + '</div>'
+      : '<div class="mf-exphd"><span class="mf-explabel mf-explabel-flush">Expenses</span>' + addBtn + '</div>';
+    return '<div class="tt-card mf-month">' +
+      '<div class="mf-month-hd"><b>' + ymLabel(i) + '</b>' +
+        '<button class="tt-abtn" data-mf="delmonth" data-i="' + i + '">Remove</button></div>' +
+      '<div class="mf-io">' +
+        '<div class="mf-in">' +
+          '<div class="mf-tag">You enter</div>' +
+          '<div class="mf-profits">' +
+            '<label class="tt-field"><span>Travel profit</span><input type="number" step="1" inputmode="numeric" data-mf="t" data-i="' + i + '" value="' + esc(mo.t) + '" placeholder="\u20b9 net"></label>' +
+            '<label class="tt-field"><span>Car profit</span><input type="number" step="1" inputmode="numeric" data-mf="c" data-i="' + i + '" value="' + esc(mo.c) + '" placeholder="\u20b9 net"></label>' +
+          '</div>' +
+          expSection +
+        '</div>' +
+        '<div class="mf-out" data-mfres="' + i + '">' + monthResult(data, i) + '</div>' +
       '</div>' +
-      '<div class="tt-asub" style="font-weight:600;margin-top:10px;">Expenses</div>' + exps +
-      '<div style="margin-top:6px;"><button class="tt-abtn" data-mf="addexp" data-i="' + i + '">+ Add expense</button></div>' +
-      '</div>';
+    '</div>';
   }
   function controls(){
-    return '<div class="tt-card" style="margin-bottom:14px;"><div class="tt-fgrid">' +
+    return '<div class="tt-card mf-controls">' +
+      '<div class="mf-profits">' +
       '<label class="tt-field"><span>Travel pot partners</span><input type="number" min="1" max="8" step="1" data-mf="tcount" value="' + state.tCount + '"></label>' +
       '<label class="tt-field"><span>Car pot partners</span><input type="number" min="1" max="8" step="1" data-mf="ccount" value="' + state.cCount + '"></label>' +
-      '</div><div class="tt-asub" style="margin-top:6px;">Partners are named P1, P2\u2026 The first N share each pot, so lower numbers can be in both pots and higher ones only in the larger pot.</div></div>';
+      '</div><div class="tt-asub mf-controls-note">Partners are named P1, P2\u2026 The first N share each pot, so lower numbers can be in both pots and higher ones only in the larger pot.</div></div>';
   }
 
   // group deferred claims by payer + pot → "P1 ₹5,000 (car)"
@@ -148,24 +163,24 @@ export function renderMoneyFlow(main){
     (r.pools.pendingClaimsCar || []).forEach(c => { const k = c.payer + '|car'; g[k] = (g[k] || 0) + c.amount; });
     return Object.keys(g).map(k => { const [u, pot] = k.split('|'); return 'P' + u + ' ' + money(g[k]) + ' (' + pot + ')'; }).join(' · ');
   }
-  function potsSummary(r){
+  function potsCompact(r){
     const p = r.pools;
-    const item = (k, v, sub, style) => '<div' + (style ? ' style="' + style + '"' : '') + '><span class="tt-cbsum-k">' + k + '</span><span class="tt-cbsum-v">' + v + '</span>' + (sub ? '<span class="tt-asub" style="display:block;">' + sub + '</span>' : '') + '</div>';
+    const line = (k, v, sub, amber) => '<div class="mf-pot' + (amber ? ' amber' : '') + '"><span class="mf-pot-k">' + k + '</span><b class="mf-pot-v">' + v + '</b>' + (sub ? '<em class="mf-pot-s">' + sub + '</em>' : '') + '</div>';
     const potSub = (net, potExp, balIn) => 'net ' + money(net) + (potExp > 0 ? ' − pot exp ' + money(potExp) : '') + (balIn < 0 ? ' − carried-in loss ' + money(-balIn) : balIn > 0 ? ' + reserved-in ' + money(balIn) : '');
-    let h = item('Travel pot', money(p.travelDist), potSub(p.travelNet, p.travelPotExp, p.balanceInTravel)) +
-            item('Car pot', money(p.carDist), potSub(p.carNet, p.carPotExp, p.balanceInCar)) +
-            item('Reimbursed', money(p.reimburse));
+    let h = line('Travel pot', money(p.travelDist), potSub(p.travelNet, p.travelPotExp, p.balanceInTravel)) +
+            line('Car pot', money(p.carDist), potSub(p.carNet, p.carPotExp, p.balanceInCar)) +
+            line('Reimbursed', money(p.reimburse));
     const def = (p.reimburseDeferredTravel || 0) + (p.reimburseDeferredCar || 0);
     if (def > 0) {
       const reserved = (p.reservedTravel || 0) + (p.reservedCar || 0);
-      h += item('Deferred', money(def), 'owed to ' + deferredList(r) + (reserved > 0 ? ' · ' + money(reserved) + ' reserved in pot' : ''), 'color:var(--tt-amber);');
+      h += line('Deferred', money(def), 'owed to ' + deferredList(r) + (reserved > 0 ? ' · ' + money(reserved) + ' reserved in pot' : ''), true);
     }
     const coT = p.carryOutTravel || 0, coC = p.carryOutCar || 0;
     if (coT < 0 || coC < 0) {
       const parts = []; if (coT < 0) parts.push('travel ' + money(coT)); if (coC < 0) parts.push('car ' + money(coC));
-      h += item('Carried out (loss)', money(coT + coC), parts.join(' · '), 'color:var(--tt-amber);');
+      h += line('Carried to next month', money(coT + coC), parts.join(' · '), true);
     }
-    return '<div class="tt-cbsum" style="flex-wrap:wrap;">' + h + '</div>';
+    return '<div class="mf-pots">' + h + '</div>';
   }
   function partnerMini(r){
     const rows = r.partners.filter(p => p.travel || p.car || p.reimburse || p.total);
@@ -179,27 +194,30 @@ export function renderMoneyFlow(main){
       '<thead><tr><th>Partner</th><th>Travel</th><th>Car</th><th>Reimburse</th><th>Total</th></tr></thead>' +
       '<tbody>' + body + '</tbody></table></div>';
   }
-  function resultsHtml(){
-    if (!state.months.length) return '<div class="tt-card" style="margin-bottom:14px;"><div class="tt-empty">Add a month above to see the settlement.</div></div>';
-    const data = buildData();
-    let h = '';
-    state.months.forEach((mo, i) => {
-      const r = computeSettlement(data, ymOf(i));
-      h += '<div class="tt-card" style="margin-bottom:14px;"><div style="font-weight:700;margin-bottom:6px;">' + ymLabel(i) + '</div>' + potsSummary(r) + partnerMini(r) + '</div>';
-    });
-    return h;
+  // one month's computed settlement (the "Settles to" panel beside its inputs)
+  function monthResult(data, i){
+    const r = computeSettlement(data, ymOf(i));
+    return '<div class="mf-tag">Settles to</div>' + potsCompact(r) + partnerMini(r);
   }
 
-  function renderResults(){ const el = main.querySelector('#mf-results'); if (el) el.innerHTML = resultsHtml(); }
+  // value edits only repaint result panels (input nodes untouched → focus kept);
+  // an earlier month can change a later one's carry-forward, so repaint them all.
+  function renderResults(){
+    const data = buildData();
+    state.months.forEach((mo, i) => {
+      const el = main.querySelector('[data-mfres="' + i + '"]');
+      if (el) el.innerHTML = monthResult(data, i);
+    });
+  }
   function renderSim(){
     const el = main.querySelector('#mf-sim'); if (!el) return;
-    const monthsHtml = state.months.map((mo, i) => monthCard(mo, i)).join('');
+    const data = buildData();
+    const monthsHtml = state.months.length
+      ? state.months.map((mo, i) => monthCard(mo, i, data)).join('')
+      : '<div class="tt-card"><div class="tt-empty">No months yet. Add one to see how a month settles.</div></div>';
     el.innerHTML = controls() + monthsHtml +
-      '<div style="margin:4px 0 16px;"><button class="tt-btn ghost" data-mf="addmonth">' + svg(I.plus) + 'Add month</button>' +
-      (state.months.length ? ' <button class="tt-btn ghost" data-mf="clear">Clear all</button>' : '') + '</div>' +
-      '<div style="font-weight:700;font-size:15px;margin:6px 0 8px;">Simulated settlements</div>' +
-      '<div id="mf-results"></div>';
-    renderResults();
+      '<div class="mf-addrow"><button class="tt-btn ghost" data-mf="addmonth">' + svg(I.plus) + 'Add month</button>' +
+      (state.months.length ? ' <button class="tt-btn ghost" data-mf="clear">Clear all</button>' : '') + '</div>';
     wireSim();
   }
   function wireSim(){
