@@ -278,6 +278,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-pdfk{font-size:13px; color:var(--tt-ink); font-weight:600;}
 #dash-root .tt-pdfv{font-size:12.5px; color:var(--tt-muted); text-align:right; max-width:230px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
 #dash-root .tt-pdferr{min-height:16px; font-size:12.5px; color:var(--tt-bad); margin:4px 2px 0;}
+#dash-root .tt-exp-scope{display:flex; flex-wrap:wrap; gap:8px 22px; margin:2px 0 4px;}
 #dash-root .tt-delpanel{width:100%; margin:2px 0 10px; padding:14px 16px; border:1px solid var(--tt-bad); border-radius:12px; background:var(--tt-cream); display:flex; flex-direction:column; gap:10px;}
 #dash-root .tt-delpanel-hd{font-family:var(--tt-serif); font-size:16px; color:var(--tt-ink);}
 #dash-root .tt-delpanel-list{margin:0; padding-left:18px; font-size:13px; color:var(--tt-ink-2); display:flex; flex-direction:column; gap:3px;}

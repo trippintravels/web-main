@@ -8,6 +8,7 @@ import { get, post, patch } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
 import { promptBookingPdf } from '@/pdf/bookingpdf.js';
+import { promptBookingExport } from '@/export/bookingexport.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: b => [b.start_date || b.end_date || '', b.end_date || b.start_date || ''], amount: b => b.booking_amount || 0 };
@@ -367,9 +368,12 @@ export function renderTravelBookings(main){
 
   // ---------- render ----------
   function render(){
+    const canExport = !!(state.rows && state.rows.length);
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Travel bookings</h1>' +
       '<div class="tt-lede">Package bookings — customer, hotels, money and (optionally) a fleet car. Net is after cost-except-car, the car cost and commission.</div></div>' +
-      '<div class="tt-actions"><button class="tt-btn prim" id="tb-add">' + svg(I.plus) + 'New booking</button></div></div>';
+      '<div class="tt-actions">' +
+        '<button class="tt-btn ghost" id="tb-export"' + (canExport ? '' : ' disabled') + '>' + svg(I.download) + 'Export</button>' +
+        '<button class="tt-btn prim" id="tb-add">' + svg(I.plus) + 'New booking</button></div></div>';
     if (state.form) h += bookingForm(state.form);
     else if (state.detail) h += detailDrawer(state.detail);
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
@@ -465,6 +469,10 @@ export function renderTravelBookings(main){
   function wireChrome(){
     const q = (s) => main.querySelector(s);
     const add = q('#tb-add'); if (add) add.addEventListener('click', () => { state.form = { hotels: [], carType: 'none', car: { pricing_type:'flat' } }; state.cancelId = null; render(); });
+    const expBtn = q('#tb-export'); if (expBtn && state.rows && state.rows.length) expBtn.addEventListener('click', () => {
+      const view = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
+      promptBookingExport('travel', { all: state.rows, view, carb: state.carb, cars: state.cars, drivers: state.drivers, payments: state.payments });
+    });
     const cancel = q('#tb-cancel'); if (cancel) cancel.addEventListener('click', () => {
       const rd = state.form && state.form._returnDetail;   // opened from the detail drawer → morph back to it
       state.form = null;

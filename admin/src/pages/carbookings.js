@@ -7,6 +7,7 @@ import { get, post, patch } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
 import { promptBookingPdf } from '@/pdf/bookingpdf.js';
+import { promptBookingExport } from '@/export/bookingexport.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: c => [c.start_date || c.end_date || '', c.end_date || c.start_date || ''], amount: c => carAmount(c) };
@@ -221,9 +222,12 @@ export function renderCarBookings(main){
 
   // ---------- render ----------
   function render(){
+    const canExport = !!(state.rows && state.rows.length);
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Car bookings</h1>' +
       '<div class="tt-lede">Standalone car hires and the fleet cars used by travel bookings. Distance trips stay pending until the kilometres are entered.</div></div>' +
-      '<div class="tt-actions"><button class="tt-btn prim" id="cb-add">' + svg(I.plus) + 'New booking</button></div></div>';
+      '<div class="tt-actions">' +
+        '<button class="tt-btn ghost" id="cb-export"' + (canExport ? '' : ' disabled') + '>' + svg(I.download) + 'Export</button>' +
+        '<button class="tt-btn prim" id="cb-add">' + svg(I.plus) + 'New booking</button></div></div>';
 
     if (state.form) h += bookingForm(state.form);
     else if (state.detail) h += detailDrawer(state.detail);
@@ -389,6 +393,10 @@ export function renderCarBookings(main){
   function wireChrome(){
     const q = (s) => main.querySelector(s);
     const add = q('#cb-add'); if (add) add.addEventListener('click', () => { state.form = { pricing_type:'flat', origin:'standalone' }; render(); });
+    const expBtn = q('#cb-export'); if (expBtn && state.rows && state.rows.length) expBtn.addEventListener('click', () => {
+      const view = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
+      promptBookingExport('car', { all: state.rows, view, cars: state.cars, drivers: state.drivers });
+    });
     const cancel = q('#cb-cancel'); if (cancel) cancel.addEventListener('click', () => {
       const rd = state.form && state.form._returnDetail;   // opened from the detail drawer → morph back to it
       state.form = null;
