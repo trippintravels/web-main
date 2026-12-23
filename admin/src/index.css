@@ -383,6 +383,22 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-t .tt-cellsub{display:block; max-width:420px; margin-top:2px; font-size:12px; color:var(--tt-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 #dash-root .tt-t td .tt-cbamt{min-width:0;}
 #dash-root .tt-t tr.tt-rowx:hover td, #dash-root .tt-t tr.tt-rowx td{background:none; padding:4px 16px 12px; border-bottom:0;}
+/* clickable rows → open the detail drawer (inline buttons still work; see wireRows) */
+#dash-root .tt-t tbody tr.tt-row-click{cursor:pointer;}
+#dash-root .tt-t tbody tr.tt-row-click:hover td{background:var(--tt-cream-2);}
+/* ---- detail drawer: read-only key/value view ---- */
+#dash-root .tt-dl{display:grid; grid-template-columns:minmax(108px,34%) 1fr; gap:9px 16px; margin:4px 0 2px;}
+#dash-root .tt-dl .k{font-size:12.5px; color:var(--tt-muted); font-weight:600; align-self:start;}
+#dash-root .tt-dl .v{font-size:13.5px; color:var(--tt-ink); word-break:break-word;}
+#dash-root .tt-dl .v.muted{color:var(--tt-faint);}
+#dash-root .tt-dhotel{padding:9px 0; border-bottom:1px solid var(--tt-line);}
+#dash-root .tt-dhotel:last-child{border-bottom:0;}
+#dash-root .tt-dhotel .hn{font-size:13.5px; font-weight:650; color:var(--tt-ink);}
+#dash-root .tt-dhotel .hs{font-size:12.5px; color:var(--tt-muted); margin-top:2px;}
+/* document rows in the driver drawer — no dividers, roomy spacing */
+#dash-root .tt-ddoc{display:flex; align-items:center; gap:12px; padding:14px 0;}
+#dash-root .tt-ddoc .hn{display:inline-flex; align-items:center; gap:8px; font-size:13.5px; font-weight:650; color:var(--tt-ink);}
+#dash-root .tt-dtop{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:2px 0 4px;}
 /* ---- departures ---- */
 #dash-root .tt-dep{display:flex; gap:13px; padding:12px 0; border-bottom:1px solid var(--tt-line-2);}
 #dash-root .tt-dep:last-child{border-bottom:0;}

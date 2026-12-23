@@ -20,7 +20,7 @@ function carAmount(c){
 }
 
 export function renderPayments(main){
-  const state = { travel: null, carb: [], rows: [], err: null, form: null, confirmDel: null, q: '', sort: DEFAULT_SORT() };
+  const state = { travel: null, carb: [], rows: [], err: null, form: null, detail: null, confirmDel: null, q: '', sort: DEFAULT_SORT() };
 
   function load(){
     state.travel = null; state.err = null; render();
@@ -95,7 +95,7 @@ export function renderPayments(main){
     const acts = state.confirmDel === p.id
       ? '<span class="tt-asub" style="margin:0 6px 0 0;">Delete?</span><button class="tt-abtn soft" data-dcancel="' + p.id + '">No</button> <button class="tt-abtn danger" data-dok="' + p.id + '">Yes</button>'
       : '<button class="tt-abtn danger" data-del="' + p.id + '">Delete</button>';
-    return '<tr>' +
+    return '<tr data-rowopen="' + p.id + '" class="tt-row-click">' +
         '<td class="tt-tnum"><span class="tt-amt">' + money(p.amount) + '</span></td>' +
         '<td><span class="tt-type ' + (isTravel ? 'travel' : 'car') + '">' + (isTravel ? 'Travel' : 'Car') + '</span></td>' +
         '<td class="tt-cellmain">' + esc(ref) + '</td>' +
@@ -112,12 +112,68 @@ export function renderPayments(main){
     wireRows();
   }
 
+  // ---------- detail drawer (click a row → view-all + linked booking context → delete) ----------
+  // Payments have no edit (create + delete only), so the drawer shows the payment plus the
+  // booking's total / paid / pending, with Delete morphing to a confirm step. No fetch.
+  const dl = (pairs) => '<div class="tt-dl">' + pairs.filter(Boolean).map(([k, v]) => {
+    const blank = (v == null || v === '');
+    return '<div class="k">' + esc(k) + '</div><div class="v' + (blank ? ' muted' : '') + '">' + (blank ? '—' : esc(v)) + '</div>';
+  }).join('') + '</div>';
+  function detailBody(p){
+    const isTravel = !!p.travel_booking_id;
+    const b = isTravel ? travelById(p.travel_booking_id) : carById(p.car_booking_id);
+    const top = '<div class="tt-dtop"><span class="tt-type ' + (isTravel ? 'travel' : 'car') + '">' + (isTravel ? 'Travel' : 'Car') + '</span></div>';
+    const pay = dl([
+      ['Amount', money(p.amount)],
+      ['Received', p.received_on ? (formatHouse(p.received_on) || p.received_on) : null],
+      ['Note', p.note],
+    ]);
+    let bookingDl;
+    if (b){
+      const amt = isTravel ? grossT(b) : carAmount(b);
+      const paid = isTravel ? paidT(b.id) : paidC(b.id);
+      const pend = amt == null ? null : amt - paid;
+      bookingDl = dl([
+        ['Booking', b.display_id],
+        [isTravel ? 'Customer' : 'Trip', isTravel ? b.customer_name : ((b.route || b.duty_type || '') + (b.registration_no ? ' · ' + b.registration_no : ''))],
+        ['Booking amount', amt == null ? 'Pending' : money(amt)],
+        ['Paid so far', money(paid)],
+        ['Pending', pend == null ? 'Pending' : money(pend <= 0 ? 0 : pend)],
+      ]);
+    } else {
+      bookingDl = '<div class="tt-asub" style="padding:6px 0;">Linked booking not found.</div>';
+    }
+    return top +
+      '<div class="tt-group"><h3>Payment</h3><span class="rule"></span></div>' + pay +
+      '<div class="tt-group"><h3>Booking</h3><span class="rule"></span></div>' + bookingDl;
+  }
+  function detailFooter(){
+    return '<div class="tt-ferr" id="pd-err"></div>' +
+      '<button class="tt-btn ghost" id="pd-del" style="color:var(--tt-bad);">Delete payment</button>';
+  }
+  function delStepBody(p){
+    return '<div class="tt-asub" style="font-size:14px;color:var(--tt-ink);font-weight:650;margin-bottom:4px;">Delete this payment?</div>' +
+      '<div class="tt-asub">' + money(p.amount) + ' received on ' + esc(formatHouse(p.received_on) || p.received_on || '—') + '. This can’t be undone.</div>';
+  }
+  function delStepFooter(){
+    return '<button class="tt-btn ghost" id="pd-keep">Keep payment</button>' +
+      '<button class="tt-btn prim" id="pd-ok" style="background:var(--tt-bad);">Delete payment</button>';
+  }
+  function detailDrawer(d){
+    const p = state.rows.find(x => String(x.id) === String(d.id));
+    if (!p) return formModal({ title: 'Payment', body: '<div class="tt-empty">This payment is no longer here.</div>', footer: '' });
+    if (d.mode === 'del') return formModal({ title: 'Delete payment', body: delStepBody(p), footer: delStepFooter() });
+    return formModal({ title: 'Payment · ' + money(p.amount), body: detailBody(p), footer: detailFooter() });
+  }
+  function openDetail(id){ state.form = null; state.confirmDel = null; state.detail = { id, mode: 'detail' }; render(); }
+
   // ---------- render ----------
   function render(){
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Payments</h1>' +
       '<div class="tt-lede">Money received against a travel or car booking. Pending is the booking amount minus payments.</div></div>' +
       '<div class="tt-actions"><button class="tt-btn prim" id="pm-add">' + svg(I.plus) + 'Record payment</button></div></div>';
     if (state.form) h += paymentForm(state.form);
+    else if (state.detail) h += detailDrawer(state.detail);
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.travel) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else {
@@ -155,9 +211,21 @@ export function renderPayments(main){
     });
     const sq = q('[data-pq]'); if (sq) sq.addEventListener('input', () => { state.q = sq.value; renderList(); });
     wireSort(main, state.sort, renderList);
-    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
+    // detail drawer actions
+    if (state.detail){
+      const d = state.detail;
+      const pdd = q('#pd-del'); if (pdd) pdd.addEventListener('click', () => { d.mode = 'del'; render(); });
+      const pdk = q('#pd-keep'); if (pdk) pdk.addEventListener('click', () => { d.mode = 'detail'; render(); });
+      const pdo = q('#pd-ok'); if (pdo) pdo.addEventListener('click', () => doDelete(d.id, pdo));
+    }
+    syncFormModal(main, { onClose: () => { state.form = null; state.detail = null; render(); } });
   }
   function wireRows(){
+    // click a row (anywhere but its inline Delete control) → open the detail drawer
+    main.querySelectorAll('#pm-list tr[data-rowopen]').forEach(tr => tr.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select, label')) return;
+      openDetail(Number(tr.getAttribute('data-rowopen')));
+    }));
     main.querySelectorAll('#pm-list [data-del]').forEach(b => b.addEventListener('click', () => { state.confirmDel = Number(b.getAttribute('data-del')); renderList(); }));
     main.querySelectorAll('#pm-list [data-dcancel]').forEach(b => b.addEventListener('click', () => { state.confirmDel = null; renderList(); }));
     main.querySelectorAll('#pm-list [data-dok]').forEach(b => b.addEventListener('click', () => doDelete(Number(b.getAttribute('data-dok')), b)));
@@ -180,7 +248,7 @@ export function renderPayments(main){
   }
   function doDelete(id, btn){
     if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
-    del('payments/' + id).then(() => { state.confirmDel = null; load(); }).catch(() => { state.confirmDel = null; load(); });
+    del('payments/' + id).then(() => { state.confirmDel = null; state.detail = null; load(); }).catch(() => { state.confirmDel = null; state.detail = null; load(); });
   }
 
   load();

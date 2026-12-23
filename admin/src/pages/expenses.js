@@ -22,7 +22,7 @@ const CATS = { car: 'Car', agency: 'Travel' };     // stored value → label (ag
 const catLabel = (c) => CATS[c] || c;
 
 export function renderExpenses(main){
-  const state = { rows: null, users: [], err: null, form: null, confirmDel: null,
+  const state = { rows: null, users: [], err: null, form: null, detail: null, confirmDel: null,
                   filters: { q:'', category:'', paid_by:'', month:'' }, sort: DEFAULT_SORT() };
 
   function load(){
@@ -101,7 +101,7 @@ export function renderExpenses(main){
       ? '<span class="tt-asub" style="margin:0 6px 0 0;">Delete?</span><button class="tt-abtn soft" data-dcancel="' + e.id + '">No</button> <button class="tt-abtn danger" data-dok="' + e.id + '">Yes</button>'
       : '<button class="tt-abtn soft" data-edit="' + e.id + '">Edit</button> <button class="tt-abtn danger" data-del="' + e.id + '">Delete</button>';
     const remarks = e.remarks ? '<div class="tt-cellsub" title="' + esc(e.remarks) + '">' + esc(e.remarks) + '</div>' : '';
-    return '<tr>' +
+    return '<tr data-rowopen="' + e.id + '" class="tt-row-click">' +
         '<td class="tt-tnum"><span class="tt-amt">' + money(e.amount) + '</span></td>' +
         '<td><span class="tt-type ' + (e.category === 'agency' ? 'travel' : 'car') + '">' + esc(catLabel(e.category)) + '</span></td>' +
         '<td class="tt-tdates">' + (e.date ? esc(formatHouse(e.date) || e.date) : '—') + '</td>' +
@@ -121,11 +121,59 @@ export function renderExpenses(main){
     wireRows();
   }
 
+  // ---------- detail drawer (click a row → view-all → morph to edit / delete) ----------
+  // The expenses list row already carries every field, so no fetch. Edit morphs in place
+  // (its Cancel returns here via _returnDetail); Delete morphs to a confirm step.
+  const dl = (pairs) => '<div class="tt-dl">' + pairs.filter(Boolean).map(([k, v]) => {
+    const blank = (v == null || v === '');
+    return '<div class="k">' + esc(k) + '</div><div class="v' + (blank ? ' muted' : '') + '">' + (blank ? '—' : esc(v)) + '</div>';
+  }).join('') + '</div>';
+  function detailBody(e){
+    const top = '<div class="tt-dtop"><span class="tt-type ' + (e.category === 'agency' ? 'travel' : 'car') + '">' + esc(catLabel(e.category)) + '</span></div>';
+    const info = dl([
+      ['Amount', money(e.amount)],
+      ['Category', catLabel(e.category) + (e.category === 'agency' ? ' (travel pot)' : ' (car pot)')],
+      ['Date', e.date ? (formatHouse(e.date) || e.date) : null],
+      ['Reason', e.reason],
+      ['Paid', (e.paid_by_user_id != null ? 'By ' : 'From ') + payerLabel(e)],
+      ['Remarks', e.remarks],
+    ]);
+    return top + '<div class="tt-group"><h3>Expense</h3><span class="rule"></span></div>' + info;
+  }
+  function detailFooter(){
+    return '<div class="tt-ferr" id="exd-err"></div>' +
+      '<button class="tt-btn ghost" id="exd-del" style="color:var(--tt-bad);">Delete</button>' +
+      '<button class="tt-btn prim" id="exd-edit">Edit</button>';
+  }
+  function delStepBody(e){
+    return '<div class="tt-asub" style="font-size:14px;color:var(--tt-ink);font-weight:650;margin-bottom:4px;">Delete this expense?</div>' +
+      '<div class="tt-asub">' + money(e.amount) + ' · ' + esc(catLabel(e.category)) + (e.date ? ' · ' + esc(formatHouse(e.date) || e.date) : '') + '. This can’t be undone.</div>';
+  }
+  function delStepFooter(){
+    return '<button class="tt-btn ghost" id="exd-keep">Keep expense</button>' +
+      '<button class="tt-btn prim" id="exd-ok" style="background:var(--tt-bad);">Delete expense</button>';
+  }
+  function detailDrawer(d){
+    const e = state.rows && state.rows.find(x => String(x.id) === String(d.id));
+    if (!e) return formModal({ title: 'Expense', body: '<div class="tt-empty">This expense is no longer here.</div>', footer: '' });
+    if (d.mode === 'del') return formModal({ title: 'Delete expense', body: delStepBody(e), footer: delStepFooter() });
+    return formModal({ title: 'Expense · ' + money(e.amount), body: detailBody(e), footer: detailFooter() });
+  }
+  function openDetail(id){ state.form = null; state.confirmDel = null; state.detail = { id, mode: 'detail' }; render(); }
+  function openEditFromDetail(id){
+    const e = state.rows.find(x => String(x.id) === String(id)); if (!e) return;
+    state.form = { id: e.id, date: e.date || '', amount: e.amount ?? '', category: e.category, reason: e.reason || '',
+      paid_by_user_id: e.paid_by_user_id != null ? e.paid_by_user_id : ('pot:' + (e.category === 'agency' ? 'agency' : 'car')), remarks: e.remarks || '',
+      _returnDetail: { id, mode: 'detail' } };  // Cancel morphs back to detail
+    state.confirmDel = null; state.detail = null; render();
+  }
+
   function render(){
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Expenses</h1>' +
       '<div class="tt-lede">Car or travel costs — paid by a partner (then reimbursed) or straight from the pot. Car expenses reduce the car pot, travel expenses the travel pot.</div></div>' +
       '<div class="tt-actions"><button class="tt-btn prim" id="ex-add">' + svg(I.plus) + 'Add expense</button></div></div>';
     if (state.form) h += expenseForm(state.form);
+    else if (state.detail) h += detailDrawer(state.detail);
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else {
@@ -144,7 +192,12 @@ export function renderExpenses(main){
   function wireChrome(){
     const q = (s) => main.querySelector(s);
     const add = q('#ex-add'); if (add) add.addEventListener('click', () => { state.form = { date: today(), category:'car' }; render(); });
-    const cancel = q('#ex-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
+    const cancel = q('#ex-cancel'); if (cancel) cancel.addEventListener('click', () => {
+      const rd = state.form && state.form._returnDetail;   // opened from the detail drawer → morph back to it
+      state.form = null;
+      if (rd) { rd.mode = 'detail'; state.detail = rd; }
+      render();
+    });
     const save = q('#ex-save'); if (save) save.addEventListener('click', doSave);
     // keep Category locked to the pot when a pot is the payer (pot ↔ category stay in step)
     const payBy = q('[data-f="paid_by_user_id"]'), catSel = q('[data-f="category"]');
@@ -160,9 +213,22 @@ export function renderExpenses(main){
     });
     wireSort(main, state.sort, renderList);
     const clr = q('#ex-clear'); if (clr) clr.addEventListener('click', () => { state.filters = { q:'', category:'', paid_by:'', month:'' }; render(); });
-    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
+    // detail drawer actions
+    if (state.detail){
+      const d = state.detail;
+      const ede = q('#exd-edit'); if (ede) ede.addEventListener('click', () => openEditFromDetail(d.id));
+      const edd = q('#exd-del'); if (edd) edd.addEventListener('click', () => { d.mode = 'del'; render(); });
+      const edk = q('#exd-keep'); if (edk) edk.addEventListener('click', () => { d.mode = 'detail'; render(); });
+      const edo = q('#exd-ok'); if (edo) edo.addEventListener('click', () => doDelete(d.id, edo));
+    }
+    syncFormModal(main, { onClose: () => { state.form = null; state.detail = null; render(); } });
   }
   function wireRows(){
+    // click a row (anywhere but its inline buttons) → open the detail drawer
+    main.querySelectorAll('#ex-list tr[data-rowopen]').forEach(tr => tr.addEventListener('click', (ev) => {
+      if (ev.target.closest('button, a, input, select, label')) return;
+      openDetail(Number(tr.getAttribute('data-rowopen')));
+    }));
     main.querySelectorAll('#ex-list [data-edit]').forEach(b => b.addEventListener('click', () => {
       const e = state.rows.find(x => String(x.id) === b.getAttribute('data-edit'));
       state.form = { id: e.id, date: e.date || '', amount: e.amount ?? '', category: e.category, reason: e.reason || '',
@@ -194,7 +260,7 @@ export function renderExpenses(main){
   }
   function doDelete(id, btn){
     if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
-    del('expenses/' + id).then(() => { state.confirmDel = null; load(); }).catch(() => { state.confirmDel = null; load(); });
+    del('expenses/' + id).then(() => { state.confirmDel = null; state.detail = null; load(); }).catch(() => { state.confirmDel = null; state.detail = null; load(); });
   }
 
   load();

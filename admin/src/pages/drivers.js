@@ -5,6 +5,7 @@
 import { get, post, patch, del, upload, fetchBlobUrl, deleteFile } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { formatHouse } from '@/lib/datefmt.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const daysUntil = (d) => { if (!d) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.ceil((new Date(d) - t) / 864e5); };
@@ -35,7 +36,7 @@ function expiryBadge(label, expiry){
 }
 
 export function renderDrivers(main){
-  const state = { rows: null, err: null, form: null, pf: {}, clear: {}, confirm: null, delErr: null, reassign: null, busy: false };
+  const state = { rows: null, err: null, form: null, detail: null, pf: {}, clear: {}, confirm: null, delErr: null, reassign: null, busy: false };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -124,6 +125,53 @@ export function renderDrivers(main){
     );
   }
 
+  // ---------- detail drawer (click a row → view-all → morph to edit) ----------
+  // The drivers list row already carries every field, so no fetch. Edit morphs in place
+  // (its Cancel returns here via _returnDetail); Deactivate is one-click; Delete hands off
+  // to the existing inline delete/reassign panel (that flow is intricate — not duplicated).
+  const dl = (pairs) => '<div class="tt-dl">' + pairs.filter(Boolean).map(([k, v]) => {
+    const blank = (v == null || v === '');
+    return '<div class="k">' + esc(k) + '</div><div class="v' + (blank ? ' muted' : '') + '">' + (blank ? '—' : esc(v)) + '</div>';
+  }).join('') + '</div>';
+  function detailBody(d){
+    const top = '<div class="tt-dtop">' +
+      (d.active ? '<span class="tt-badge ok">Active</span>' : '<span class="tt-badge done">Inactive</span>') +
+      (d.licence_expiry ? ' ' + expiryBadge('Licence', d.licence_expiry) : '') + '</div>';
+    const info = dl([
+      ['Name', d.name], ['Contact', d.contact], ['Licence no.', d.licence_no],
+      ['Licence expiry', d.licence_expiry ? (formatHouse(d.licence_expiry) || d.licence_expiry) : null],
+    ]);
+    const docList = DOCS.map(dc => {
+      const key = d[dc.docField], has = !!key;
+      const chip = has ? '<span class="tt-badge ok">Uploaded</span>' : '<span class="tt-badge done">None</span>';
+      return '<div class="tt-ddoc"><span class="hn">' + dc.label + ' ' + chip + '</span>' +
+        (has ? '<a data-view="' + esc(key) + '" style="cursor:pointer;color:var(--tt-terra);font-weight:650;">View file</a>' : '') + '</div>';
+    }).join('');
+    return top +
+      '<div class="tt-group"><h3>Driver</h3><span class="rule"></span></div>' + info +
+      '<div class="tt-group"><h3>Documents</h3><span class="rule"></span></div>' + docList;
+  }
+  function detailFooter(d){
+    return '<div class="tt-ferr" id="dd-err"></div>' +
+      '<button class="tt-btn ghost" id="dd-del" style="color:var(--tt-bad);">Delete</button>' +
+      '<button class="tt-btn ghost" id="dd-toggle">' + (d.active ? 'Deactivate' : 'Reactivate') + '</button>' +
+      '<button class="tt-btn prim" id="dd-edit">Edit</button>';
+  }
+  function detailDrawer(id){
+    const d = state.rows && state.rows.find(x => String(x.id) === String(id));
+    if (!d) return formModal({ title: 'Driver', body: '<div class="tt-empty">This driver is no longer here.</div>', footer: '' });
+    return formModal({ title: esc(d.name || 'Driver'), body: detailBody(d), footer: detailFooter(d) });
+  }
+  function openDetail(id){ state.form = null; state.detail = id; render(); }
+  function openEditFromDetail(id){
+    const d = state.rows.find(x => String(x.id) === String(id));
+    if (!d) return;
+    state.form = { id: d.id, name: d.name || '', contact: d.contact || '', licence_no: d.licence_no || '',
+      licence_expiry: d.licence_expiry || '', identity_doc_key: d.identity_doc_key || '', licence_doc_key: d.licence_doc_key || '',
+      _returnDetail: id };  // Cancel morphs back to detail
+    state.pf = {}; state.clear = {}; state.detail = null; render();
+  }
+
   // ---------- render ----------
   function render(){
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Drivers</h1>' +
@@ -131,6 +179,7 @@ export function renderDrivers(main){
       '<div class="tt-actions"><button class="tt-btn prim" id="d-add">' + svg(I.plus) + 'Add driver</button></div></div>';
 
     if (state.form) h += driverForm(state.form);
+    else if (state.detail != null) h += detailDrawer(state.detail);
 
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
@@ -146,7 +195,7 @@ export function renderDrivers(main){
           (d.active ? ' <button class="tt-abtn soft" data-toggle="' + d.id + '" data-to="0">Deactivate</button>'
                     : ' <button class="tt-abtn soft" data-toggle="' + d.id + '" data-to="1">Reactivate</button>') +
           ' <button class="tt-abtn danger" data-del="' + d.id + '">Delete</button>';
-        h += '<tr>' +
+        h += '<tr data-rowopen="' + d.id + '" class="tt-row-click">' +
             '<td><div class="tt-who">' + esc(d.name) + '</div></td>' +
             '<td>' + (d.contact ? esc(d.contact) : '—') + '</td>' +
             '<td>' + licCell + '</td>' +
@@ -171,10 +220,31 @@ export function renderDrivers(main){
   function wire(){
     const q = (s) => main.querySelector(s);
     const add = q('#d-add'); if (add) add.addEventListener('click', () => { state.form = { name:'', contact:'', licence_no:'' }; state.pf = {}; state.clear = {}; render(); });
-    const cancel = q('#d-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
+    const cancel = q('#d-cancel'); if (cancel) cancel.addEventListener('click', () => {
+      const rd = state.form && state.form._returnDetail;   // opened from the detail drawer → morph back to it
+      state.form = null;
+      if (rd != null) state.detail = rd;
+      render();
+    });
     const save = q('#d-save'); if (save) save.addEventListener('click', doSave);
-    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
+    syncFormModal(main, { onClose: () => { state.form = null; state.detail = null; render(); } });
     wirePhoneInputs(main);
+    // click a row (anywhere but its inline buttons) → open the detail drawer
+    main.querySelectorAll('table.tt-t tbody tr[data-rowopen]').forEach(tr => tr.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select, label')) return;
+      openDetail(Number(tr.getAttribute('data-rowopen')));
+    }));
+    // detail drawer actions
+    if (state.detail != null){
+      const id = state.detail;
+      const dde = q('#dd-edit'); if (dde) dde.addEventListener('click', () => openEditFromDetail(id));
+      const ddt = q('#dd-toggle'); if (ddt) ddt.addEventListener('click', () => {
+        const d = state.rows.find(x => String(x.id) === String(id)); if (!d) return;
+        ddt.disabled = true;
+        patch('drivers/' + id, { active: d.active ? 0 : 1 }).then(() => { state.detail = null; load(); }).catch(() => { state.detail = null; load(); });
+      });
+      const ddd = q('#dd-del'); if (ddd) ddd.addEventListener('click', () => { state.detail = null; state.confirm = id; state.delErr = null; state.reassign = null; render(); });
+    }
     main.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
       const d = state.rows.find(x => String(x.id) === b.getAttribute('data-edit'));
       state.form = { id: d.id, name: d.name || '', contact: d.contact || '', licence_no: d.licence_no || '',

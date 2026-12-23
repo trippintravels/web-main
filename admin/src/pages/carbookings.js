@@ -41,7 +41,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 const emptyFilters = () => ({ q:'', car:'', driver:'', duty:'', origin:'', pricing:'', status:'', from:'', to:'' });
 
 export function renderCarBookings(main){
-  const state = { rows: null, cars: [], drivers: [], err: null, form: null, cancelId: null, filters: emptyFilters(), sort: DEFAULT_SORT(), expanded: false };
+  const state = { rows: null, cars: [], drivers: [], err: null, form: null, detail: null, cancelId: null, filters: emptyFilters(), sort: DEFAULT_SORT(), expanded: false };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -144,6 +144,81 @@ export function renderCarBookings(main){
       '<button class="tt-abtn danger" data-cxok="' + c.id + '">Cancel booking</button></div></div>';
   }
 
+  // ---------- detail drawer (click a row → view-all → morph in place to edit / cancel) ----------
+  // One drawer, three modes: 'detail' (all fields + actions), 'cancel' (reason step), and
+  // the edit form (state.form, opened from here with a _returnDetail crumb so its Cancel
+  // morphs back here). The joined car-bookings row already carries every field, so no fetch.
+  const dl = (pairs) => '<div class="tt-dl">' + pairs.filter(Boolean).map(([k, v]) => {
+    const blank = (v == null || v === '');
+    return '<div class="k">' + esc(k) + '</div><div class="v' + (blank ? ' muted' : '') + '">' + (blank ? '—' : esc(v)) + '</div>';
+  }).join('') + '</div>';
+  function detailBody(c){
+    const travel = c.origin === 'travel';
+    const cancelled = !!c.cancelled;
+    const amt = carAmount(c), net = carNet(c);
+    const top = '<div class="tt-dtop">' +
+      '<span class="tt-type ' + (travel ? 'travel' : 'car') + '">' + (travel ? 'Travel ' + esc(c.display_id) : esc(c.display_id)) + '</span>' +
+      (cancelled ? ' <span class="tt-badge done">Cancelled</span>' : '') +
+      (cancelled && c.cancel_reason ? ' <span class="tt-cellsub" style="max-width:none;">Reason: ' + esc(c.cancel_reason) + '</span>' : '') + '</div>';
+    const booking = dl([
+      ['Car', [c.make, c.model].filter(Boolean).join(' ') + (c.registration_no ? ' · ' + c.registration_no : '')],
+      ['Type', travel ? 'Travel-linked (' + c.display_id + ')' : 'Standalone'],
+      ['Driver', c.driver_name], ['Dates', fmtRange(c.start_date, c.end_date)],
+      ['Duty', c.duty_type], ['Route', c.route],
+      ['Vendor', c.vendor_name], ['Vendor contact', c.vendor_contact],
+      ['Commission', money(num(c.commission) || 0)],
+    ]);
+    const flat = (c.pricing_type || 'flat') !== 'distance';
+    const pricing = flat
+      ? dl([['Pricing', 'Flat'], ['Flat fare', c.flat_fare != null ? money(c.flat_fare) : null]])
+      : dl([['Pricing', 'Distance'], ['Base fare', money(num(c.base_fare) || 0)],
+            ['Per-km rate', c.per_km_rate != null ? money(c.per_km_rate) + '/km' : null],
+            ['Distance', (c.distance_km == null || c.distance_km === '') ? 'Pending' : (c.distance_km + ' km')]]);
+    const tripEnd = dl([['Toll', money(num(c.toll) || 0)], ['Driver cost', money(num(c.driver_cost) || 0)], ['Remarks', c.remarks]]);
+    const item = (k, v, cls) => '<div><span class="tt-cbsum-k">' + k + '</span><span class="tt-cbsum-v' + (cls ? ' ' + cls : '') + '">' + v + '</span></div>';
+    const strip = '<div class="tt-cbsum">' +
+      item('Amount', amt == null ? 'Pending' : money(amt)) +
+      item('Net', net == null ? 'Pending' : money(net), 'pot') + '</div>';
+    return top +
+      '<div class="tt-group"><h3>Booking</h3><span class="rule"></span></div>' + booking +
+      '<div class="tt-group"><h3>Pricing</h3><span class="rule"></span></div>' + pricing +
+      '<div class="tt-group"><h3>Trip end</h3><span class="rule"></span></div>' + tripEnd +
+      strip;
+  }
+  function detailFooter(c){
+    const travel = c.origin === 'travel';
+    const cancelled = !!c.cancelled;
+    return '<div class="tt-ferr" id="cbd-err"></div>' +
+      (!travel ? (cancelled
+        ? '<button class="tt-btn ghost" id="cbd-restore">Restore booking</button>'
+        : '<button class="tt-btn ghost" id="cbd-cancel" style="color:var(--tt-bad);">Cancel booking</button>') : '') +
+      '<button class="tt-btn prim" id="cbd-edit">' + (travel ? 'Trip details' : 'Edit') + '</button>';
+  }
+  function cancelStepBody(c){
+    return '<div class="tt-asub" style="font-size:14px;color:var(--tt-ink);font-weight:650;margin-bottom:4px;">Cancel booking ' + esc(c.display_id || '') + '?</div>' +
+      '<div class="tt-asub">It stays on record but drops out of revenue, pending and the split pot. You can restore it later.</div>' +
+      '<label class="tt-field" style="margin-top:12px;"><span>Reason</span><input type="text" id="cx-reason" placeholder="Why it was cancelled"></label>' +
+      '<div class="tt-ferr" id="cx-err"></div>';
+  }
+  function cancelStepFooter(){
+    return '<button class="tt-btn ghost" id="cbdx-keep">Keep booking</button>' +
+      '<button class="tt-btn prim" id="cbdx-ok" style="background:var(--tt-bad);">Cancel booking</button>';
+  }
+  function detailDrawer(d){
+    const c = state.rows && state.rows.find(x => String(x.id) === String(d.id));
+    if (!c) return formModal({ title: 'Booking', body: '<div class="tt-empty">This booking is no longer here.</div>', footer: '', wide: true });
+    if (d.mode === 'cancel') return formModal({ title: 'Cancel booking' + (c.display_id ? ' · ' + esc(c.display_id) : ''), body: cancelStepBody(c), footer: cancelStepFooter(), wide: true });
+    const title = esc([c.make, c.model].filter(Boolean).join(' ') || 'Car booking') + (c.display_id ? ' · ' + esc(c.display_id) : '');
+    return formModal({ title, body: detailBody(c), footer: detailFooter(c), wide: true });
+  }
+  function openDetail(id){ state.form = null; state.cancelId = null; state.detail = { id, mode: 'detail' }; render(); }
+  function openEditFromDetail(id){
+    const c = state.rows.find(x => String(x.id) === String(id));
+    if (!c) return;
+    state.form = Object.assign({}, c, { _returnDetail: { id, mode: 'detail' } });  // Cancel morphs back to detail
+    state.cancelId = null; state.detail = null; render();
+  }
+
   // ---------- render ----------
   function render(){
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Car bookings</h1>' +
@@ -151,6 +226,7 @@ export function renderCarBookings(main){
       '<div class="tt-actions"><button class="tt-btn prim" id="cb-add">' + svg(I.plus) + 'New booking</button></div></div>';
 
     if (state.form) h += bookingForm(state.form);
+    else if (state.detail) h += detailDrawer(state.detail);
 
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
@@ -231,7 +307,7 @@ export function renderCarBookings(main){
       ? ' <button class="tt-abtn soft" data-restore="' + c.id + '">Restore</button>'
       : ' <button class="tt-abtn danger" data-cancel="' + c.id + '">Cancel</button>';
     const sub = [c.registration_no, trip, (cancelled && c.cancel_reason ? 'Reason: ' + c.cancel_reason : '')].filter(Boolean).join(' · ');
-    const row = '<tr' + (cancelled ? ' class="tt-row-off"' : '') + '>' +
+    const row = '<tr data-rowopen="' + c.id + '" class="tt-row-click' + (cancelled ? ' tt-row-off' : '') + '">' +
         '<td>' +
           '<div class="tt-who">' + esc([c.make, c.model].filter(Boolean).join(' ') || 'Car booking') +
             ' <span class="tt-type ' + (travel ? 'travel' : 'car') + '">' + (travel ? 'Travel ' + esc(c.display_id) : esc(c.display_id)) + '</span>' +
@@ -313,7 +389,12 @@ export function renderCarBookings(main){
   function wireChrome(){
     const q = (s) => main.querySelector(s);
     const add = q('#cb-add'); if (add) add.addEventListener('click', () => { state.form = { pricing_type:'flat', origin:'standalone' }; render(); });
-    const cancel = q('#cb-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
+    const cancel = q('#cb-cancel'); if (cancel) cancel.addEventListener('click', () => {
+      const rd = state.form && state.form._returnDetail;   // opened from the detail drawer → morph back to it
+      state.form = null;
+      if (rd) { rd.mode = 'detail'; state.detail = rd; }
+      render();
+    });
     const save = q('#cb-save'); if (save) save.addEventListener('click', doSave);
     const pt = q('[data-f="pricing_type"]'); if (pt) pt.addEventListener('change', () => { syncForm(); state.form.pricing_type = pt.value; render(); });
     main.querySelectorAll('.tt-fm [data-f]').forEach(i => i.addEventListener('input', updatePreview));
@@ -333,10 +414,24 @@ export function renderCarBookings(main){
     wireSort(main, state.sort, renderList);
     const clr = q('#cb-clear'); if (clr) clr.addEventListener('click', () => { state.filters = emptyFilters(); render(); });
     const exp = q('#cb-expand'); if (exp) exp.addEventListener('click', () => { state.expanded = !state.expanded; render(); });
-    syncFormModal(main, { onClose: () => { state.form = null; render(); } });
+    // detail drawer actions
+    if (state.detail){
+      const d = state.detail;
+      const de = q('#cbd-edit'); if (de) de.addEventListener('click', () => openEditFromDetail(d.id));
+      const dc = q('#cbd-cancel'); if (dc) dc.addEventListener('click', () => { d.mode = 'cancel'; render(); });
+      const dr = q('#cbd-restore'); if (dr) dr.addEventListener('click', () => doRestore(d.id, dr));
+      const dk = q('#cbdx-keep'); if (dk) dk.addEventListener('click', () => { d.mode = 'detail'; render(); });
+      const dok = q('#cbdx-ok'); if (dok) dok.addEventListener('click', () => doCancel(d.id, dok));
+    }
+    syncFormModal(main, { onClose: () => { state.form = null; state.detail = null; render(); } });
   }
   // row actions — re-wired every time the list re-renders
   function wireRows(){
+    // click a row (anywhere but its inline buttons/controls) → open the detail drawer
+    main.querySelectorAll('#cb-list tr[data-rowopen]').forEach(tr => tr.addEventListener('click', (e) => {
+      if (e.target.closest('button, a, input, select, label')) return;   // let the inline action buttons keep working
+      openDetail(Number(tr.getAttribute('data-rowopen')));
+    }));
     main.querySelectorAll('#cb-list [data-pdf]').forEach(b => b.addEventListener('click', () => promptBookingPdf('car', Number(b.getAttribute('data-pdf')), { cars: state.cars, drivers: state.drivers, direct: true })));
     main.querySelectorAll('#cb-list [data-edit]').forEach(b => b.addEventListener('click', () => {
       const c = state.rows.find(x => String(x.id) === b.getAttribute('data-edit'));
@@ -354,14 +449,15 @@ export function renderCarBookings(main){
     if (!reason) { if (err) err.textContent = 'Please enter cancellation reason'; return; }
     if (btn) { btn.disabled = true; btn.textContent = 'Cancelling…'; }
     patch('car-bookings/' + id, { cancelled: 1, cancelled_at: nowTs(), cancel_reason: reason })
-      .then(() => { state.cancelId = null; load(); })
+      .then(() => { state.cancelId = null; state.detail = null; load(); })
       .catch(e => { if (err) err.textContent = (e && e.data && (e.data.detail || e.data.error)) || e.message || 'Could not cancel';
         if (btn) { btn.disabled = false; btn.textContent = 'Cancel booking'; } });
   }
 
   function doRestore(id, btn){
     if (btn) { btn.disabled = true; btn.textContent = 'Restoring…'; }
-    patch('car-bookings/' + id, { cancelled: 0, cancelled_at: null, cancel_reason: null }).then(load).catch(load);
+    patch('car-bookings/' + id, { cancelled: 0, cancelled_at: null, cancel_reason: null })
+      .then(() => { state.detail = null; load(); }).catch(() => { state.detail = null; load(); });
   }
 
   function doSave(){

@@ -74,7 +74,7 @@ export function renderEnquiries(main){
     const where = [e.intent, e.destination].filter(Boolean).map(esc).join(' · ');
     const emailPill = e.email_sent ? '' : ' <span class="tt-badge due" title="The notification email did not go out">email failed</span>';
     const contact = contactLine(e);
-    return '<tr>' +
+    return '<tr data-rowopen="' + e.id + '" class="tt-row-click">' +
       '<td>' +
         '<div class="tt-who">' + esc(e.name || 'Someone') +
           ' <span class="tt-type travel">' + esc(e.display_id) + '</span> ' + statusPill(status) + emailPill + '</div>' +
@@ -148,10 +148,13 @@ export function renderEnquiries(main){
     syncFormModal(main, { onClose: () => { state.form = null; render(); } });
   }
   function wireRows(){
-    main.querySelectorAll('#enq-list [data-edit]').forEach(btn => btn.addEventListener('click', () => {
-      const e = (state.rows || []).find(x => String(x.id) === btn.getAttribute('data-edit'));
-      if (e) { state.form = e; render(); }
+    const open = (id) => { const e = (state.rows || []).find(x => String(x.id) === String(id)); if (e) { state.form = e; render(); } };
+    // click a row (anywhere but the Update button) → open the same triage drawer
+    main.querySelectorAll('#enq-list tr[data-rowopen]').forEach(tr => tr.addEventListener('click', (ev) => {
+      if (ev.target.closest('button, a, input, select, label')) return;
+      open(tr.getAttribute('data-rowopen'));
     }));
+    main.querySelectorAll('#enq-list [data-edit]').forEach(btn => btn.addEventListener('click', () => open(btn.getAttribute('data-edit'))));
   }
   function doSave(){
     const o = {}; main.querySelectorAll('[data-f]').forEach(i => o[i.getAttribute('data-f')] = i.value);
