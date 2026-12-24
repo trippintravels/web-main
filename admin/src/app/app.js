@@ -1,7 +1,7 @@
 // App shell: persistent top bar + sidebar, client-side routing, mobile drawer.
 import { I, svg } from '@/components/icons.js';
 import { get } from '@/api/client.js';
-import { renderDashboard } from '@/pages/dashboard.js';
+import { renderDashboard, redrawDashboardTheme } from '@/pages/dashboard.js';
 import { renderPartners } from '@/pages/partners.js';
 import { renderCars } from '@/pages/cars.js';
 import { renderDrivers } from '@/pages/drivers.js';
@@ -14,6 +14,7 @@ import { renderSettlements } from '@/pages/settlements.js';
 import { renderMoneyFlow } from '@/pages/moneyflow.js';
 import { setCurrentUser } from '@/app/session.js';
 import { initDatePickers } from '@/components/datepicker.js';
+import { toggleTheme, currentTheme } from '@/app/theme.js';
 
 export const SHELL_HTML = `<div class="tt">
   <div class="tt-top">
@@ -106,6 +107,10 @@ function buildSidebar(){
 // small menu whose only item logs out (Cloudflare Access logout — clears the Zero-Trust
 // session in prod). Logout no longer lives in the sidebar.
 let acctMenuGlobalWired = false;
+// The theme toggle's icon + label name the mode it switches TO (moon → go dark, sun → go light).
+function themeItemInner(){
+  return currentTheme() === 'dark' ? svg(I.sun) + '<span>Light mode</span>' : svg(I.moon) + '<span>Dark mode</span>';
+}
 function buildAccount(){
   const el = document.getElementById('tt-acct-top'); if (!el) return;
   el.innerHTML =
@@ -114,7 +119,9 @@ function buildAccount(){
     +   '<span class="tt-av-top">' + esc(acct.initial) + '</span>'
     + '</button>'
     + '<div class="tt-acct-menu" id="tt-acct-menu" role="menu" hidden>'
-    +   '<a class="tt-acct-item" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
+    +   '<button type="button" class="tt-acct-item" id="tt-theme-item" role="menuitemcheckbox" aria-checked="' + (currentTheme() === 'dark' ? 'true' : 'false') + '">' + themeItemInner() + '</button>'
+    +   '<div class="tt-acct-sep" role="separator"></div>'
+    +   '<a class="tt-acct-item danger" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
     + '</div>';
   const btn = document.getElementById('tt-acct-btn');
   const menu = document.getElementById('tt-acct-menu');
@@ -123,6 +130,15 @@ function buildAccount(){
     const show = menu.hidden;
     menu.hidden = !show;
     btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+  });
+  const themeItem = document.getElementById('tt-theme-item');
+  if (themeItem) themeItem.addEventListener('click', (e) => {
+    e.stopPropagation();   // keep the menu open so the choice can be flipped back
+    toggleTheme(() => {
+      const it = document.getElementById('tt-theme-item');
+      if (it) { it.innerHTML = themeItemInner(); it.setAttribute('aria-checked', currentTheme() === 'dark' ? 'true' : 'false'); }
+      if (current === 'dashboard') redrawDashboardTheme();   // only the charts are JS-coloured; the rest is CSS tokens
+    });
   });
   if (!acctMenuGlobalWired) {        // close on outside click / Escape — registered once
     acctMenuGlobalWired = true;

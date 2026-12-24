@@ -64,6 +64,109 @@
   --tt-r:12px;     /* cards, popovers */
   --tt-r-lg:16px;  /* new — drawers, dialogs */
 
+  /* ---- Component leaks, tokenised for theming (added Dec 2026 for dark mode) ----
+   * These values were literal colours scattered through index.css / dashboard.js. The
+   * LIGHT values here match those literals exactly, so light mode is unchanged; the dark
+   * theme re-values them. Rule going forward: no raw colour in a component — add a token. */
+  --tt-surface:#ffffff;                 /* raised controls/chips/inputs that were #fff */
+  --tt-neutral-tint:#E4EAF3;            /* neutral chip/badge wash (ink chip, done badge, closed pill) */
+  --tt-row-hover:rgba(37,99,201,.05);   /* dense-table row hover */
+  --tt-pill-count:rgba(20,28,46,.09);   /* enquiry filter-pill count bubble */
+  --tt-on-accent:#F4F8FF;               /* text on a saturated accent fill (.tt-abtn) */
+  --tt-on-ink:#EDF2FB;                  /* text on an ink fill that FLIPS with theme (selected chip) */
+  --tt-on-ink-dim:#C9BBA6;              /* dim text on that same flipping ink fill (chip count) */
+  --tt-gold-ink:#9A6B14;                /* readable gold text on gold-tint */
+  --tt-olive-ink:#0E6B45;               /* readable green text on olive-tint */
+  --tt-olive-line:#CFDDAE;              /* olive-tint border */
+  --tt-bad-line:#F4C7CF;                /* danger-tint border */
+  --tt-amber-line:#F0D7A0;              /* warning-tint border */
+  --tt-tip-bg:oklch(21% 0.025 258);     /* tooltip/toast surface — deliberately STAYS dark in both themes */
+
+  /* charts (SVG strings built in dashboard.js, read via getComputedStyle). Kept at the
+   * existing azure set — independent of the brand tokens — so Phase 1 is pixel-identical. */
+  --tt-chart-travel:#2563C9;
+  --tt-chart-car:#0EA5A5;
+  --tt-chart-gold:#D9961F;
+  --tt-chart-olive:#1EA86A;
+  --tt-chart-grid:#E3E9F3;
+  --tt-chart-axis:#9AA3B4;
+  --tt-chart-axis-2:#6B7689;
+  --tt-chart-dim:#CBD8EE;
+
   color:var(--tt-ink); font-family:var(--tt-sans);
   -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+
+/* ============================================================================
+ * DARK THEME — "soft charcoal": dark blue-grey surfaces in the same cool navy hue
+ * family, not pure black. Re-values the tokens above; every #dash-root component
+ * cascades from these, so NO component selector changes. The attribute sits on
+ * <html> (see app/theme.js), so the more-specific `#dash-root` selector here wins
+ * over the base block, and `body` (outside #dash-root's scope) is reached too.
+ * ==========================================================================*/
+html[data-theme="dark"] body{ background:oklch(16% 0.012 258); }
+
+html[data-theme="dark"] #dash-root{
+  /* ---- Neutrals (page darkest → cards/controls step up) ---- */
+  --tt-cream:oklch(20.5% 0.012 258);   /* page / content ground */
+  --tt-cream-2:oklch(24% 0.014 258);   /* sidebar, header band, wells, disabled */
+  --tt-cream-3:oklch(30% 0.016 258);   /* hover / active row */
+  --tt-paper:oklch(25.5% 0.014 258);   /* cards, drawers, inputs */
+  --tt-surface:oklch(29% 0.016 258);   /* raised controls/chips (were #fff) */
+
+  /* ---- Text (inverted) ---- */
+  --tt-ink:oklch(93% 0.012 258);
+  --tt-ink-2:oklch(78% 0.014 258);
+  --tt-muted:oklch(66% 0.014 258);
+  --tt-faint:oklch(55% 0.014 258);
+
+  /* ---- Hairlines (now light-on-dark alpha) ---- */
+  --tt-line:oklch(92% 0.01 258 / 0.14);
+  --tt-line-2:oklch(92% 0.01 258 / 0.08);
+  --tt-line-strong:oklch(92% 0.01 258 / 0.34);
+
+  /* ---- Brand (sea accent brightened; navy fills lightened to keep contrast) ---- */
+  --tt-terra:oklch(70% 0.12 238);      /* links, active, selection, accents */
+  --tt-terra-2:oklch(76% 0.11 238);
+  --tt-terra-tint:oklch(30% 0.05 238); /* info-soft wash (now dark) */
+  --tt-navy-900:oklch(90% 0.02 258);   /* now LIGHT — logo mask + active-nav label read on dark */
+  --tt-navy-800:oklch(60% 0.11 255);   /* primary hover */
+  --tt-navy-700:oklch(53% 0.11 255);   /* PRIMARY button + avatar fill (keeps #fff text) */
+  --tt-focus:oklch(72% 0.15 242);
+
+  /* ---- Semantic + dark tint washes ---- */
+  --tt-gold:oklch(76% 0.12 75);    --tt-gold-tint:oklch(32% 0.05 75);
+  --tt-olive:oklch(64% 0.13 158);  --tt-olive-tint:oklch(30% 0.05 158);
+  --tt-sky:oklch(70% 0.10 205);    --tt-sky-tint:oklch(31% 0.045 205);
+  --tt-bad:oklch(66% 0.17 25);     --tt-bad-tint:oklch(32% 0.08 25);
+  --tt-amber:oklch(74% 0.13 65);   --tt-amber-tint:oklch(34% 0.06 65);
+
+  /* ---- Depth (deeper, near-black shadows read on dark) ---- */
+  --tt-sh-sm:0 1px 2px oklch(0% 0 0 / 0.40);
+  --tt-sh:0 1px 2px oklch(0% 0 0 / 0.40), 0 1px 3px oklch(0% 0 0 / 0.30);
+  --tt-sh-lift:0 14px 34px oklch(0% 0 0 / 0.55);
+
+  /* ---- Component-leak tokens (dark counterparts) ---- */
+  --tt-neutral-tint:oklch(31% 0.012 258);
+  --tt-row-hover:oklch(85% 0.02 258 / 0.05);
+  --tt-pill-count:oklch(90% 0.01 258 / 0.12);
+  --tt-on-accent:oklch(20% 0.02 238);   /* dark text on the now-bright sea button */
+  --tt-on-ink:oklch(22% 0.02 258);      /* selected chip bg flips light → text goes dark */
+  --tt-on-ink-dim:oklch(46% 0.02 258);
+  --tt-gold-ink:oklch(82% 0.11 75);
+  --tt-olive-ink:oklch(80% 0.13 158);
+  --tt-olive-line:oklch(45% 0.08 158);
+  --tt-bad-line:oklch(46% 0.10 25);
+  --tt-amber-line:oklch(50% 0.09 65);
+  /* --tt-tip-bg is deliberately NOT overridden — tooltip/toast stay dark in both themes. */
+
+  /* ---- Charts (brighter marks; light gridline; dim bar a muted blue) ---- */
+  --tt-chart-travel:oklch(64% 0.15 258);
+  --tt-chart-car:oklch(72% 0.11 200);
+  --tt-chart-gold:oklch(78% 0.12 75);
+  --tt-chart-olive:oklch(70% 0.14 158);
+  --tt-chart-grid:oklch(90% 0.01 258 / 0.12);
+  --tt-chart-axis:oklch(60% 0.012 258);
+  --tt-chart-axis-2:oklch(70% 0.012 258);
+  --tt-chart-dim:oklch(40% 0.05 258);
 }

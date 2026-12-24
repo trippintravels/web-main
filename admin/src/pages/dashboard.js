@@ -6,6 +6,12 @@ import { computeD } from '@/lib/dashlib.js';
 import { I, svg } from '@/components/icons.js';
 import { openModal } from '@/components/formmodal.js';
 
+// Recolour the canvas charts when the theme flips, from already-loaded data (no refetch,
+// no state loss). app.js calls redrawDashboardTheme() on toggle, only while on this screen.
+// Points at the latest mounted dashboard's redraw; guarded so a stale/absent one is a no-op.
+let _themeRedraw = null;
+export function redrawDashboardTheme(){ if (_themeRedraw) _themeRedraw(); }
+
 const DASH_MAIN = `
       <div class="tt-loader" id="tt-loader"><div class="tt-spin"></div><div class="tt-loadtxt">brewing...</div></div>
       <div class="tt-head">
@@ -89,13 +95,16 @@ var root = document.getElementById('dash-root'); if(!root) return;
 
   /* ---------- helpers ---------- */
   function arrow(dir){ return dir==='up'?'▲':dir==='down'?'▼':'·'; }
+  // Read a design token off #dash-root so chart colours follow the theme (light values
+  // match the old literals exactly; re-reads on each render, so a theme flip recolours).
+  function cssVar(n, fb){ try { var v = getComputedStyle(document.getElementById('dash-root')).getPropertyValue(n).trim(); return v || fb; } catch(e){ return fb; } }
   function sparkline(series, color){
     var w=62,h=22,pad=2, mn=Math.min.apply(null,series), mx=Math.max.apply(null,series), rng=(mx-mn)||1;
     var pts=series.map(function(v,i){ var x=pad+i*((w-2*pad)/(series.length-1)); var y=h-pad-((v-mn)/rng)*(h-2*pad); return x.toFixed(1)+','+y.toFixed(1); });
     var last=pts[pts.length-1].split(',');
     return '<svg class="tt-spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+last[0]+'" cy="'+last[1]+'" r="1.9" fill="'+color+'"/></svg>';
   }
-  var sparkColor={terra:'#2563C9',sky:'#0EA5A5',gold:'#D9961F',olive:'#1EA86A'};
+  var sparkColor={terra:cssVar('--tt-chart-travel','#2563C9'),sky:cssVar('--tt-chart-car','#0EA5A5'),gold:cssVar('--tt-chart-gold','#D9961F'),olive:cssVar('--tt-chart-olive','#1EA86A')};
 
   function buildPrimes(){
     $('primes').innerHTML = D.primes.map(function(m){
@@ -293,13 +302,14 @@ var root = document.getElementById('dash-root'); if(!root) return;
     var W=660,H=230,L=34,R=14,T=14,B=34, d=D.trend, n=d.labels.length;
     var ymax=Math.max(5, Math.ceil(Math.max.apply(null,d.travel.concat(d.car))/5)*5), iw=W-L-R, ih=H-T-B, band=iw/n, bw=Math.min(24,band*0.5), gap=3;
     function y(v){ return T+ih-(v/ymax)*ih; }
+    var cGrid=cssVar('--tt-chart-grid','#E3E9F3'), cAxis=cssVar('--tt-chart-axis','#9AA3B4'), cAx2=cssVar('--tt-chart-axis-2','#6B7689'), cTravel=cssVar('--tt-chart-travel','#2563C9'), cCar=cssVar('--tt-chart-car','#0EA5A5');
     var g='';
-    for(var t=0;t<=ymax;t+=ymax/4){ var yy=y(t); g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy.toFixed(1)+'" y2="'+yy.toFixed(1)+'" stroke="#E3E9F3"/>'+'<text x="'+(L-8)+'" y="'+(yy+3.5).toFixed(1)+'" text-anchor="end" font-size="10" fill="#9AA3B4">'+t+'</text>'; }
+    for(var t=0;t<=ymax;t+=ymax/4){ var yy=y(t); g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy.toFixed(1)+'" y2="'+yy.toFixed(1)+'" stroke="'+cGrid+'"/>'+'<text x="'+(L-8)+'" y="'+(yy+3.5).toFixed(1)+'" text-anchor="end" font-size="10" fill="'+cAxis+'">'+t+'</text>'; }
     for(var i=0;i<n;i++){
       var cx=L+band*i+band/2, x1=cx-bw-gap/2, x2=cx+gap/2, tv=d.travel[i], cv=d.car[i];
-      g+='<rect class="tt-bar" data-i="'+i+'" x="'+x1.toFixed(1)+'" y="'+y(tv).toFixed(1)+'" width="'+bw+'" height="'+(ih-(y(tv)-T)).toFixed(1)+'" rx="3" fill="#2563C9"/>';
-      g+='<rect class="tt-bar" data-i="'+i+'" x="'+x2.toFixed(1)+'" y="'+y(cv).toFixed(1)+'" width="'+bw+'" height="'+(ih-(y(cv)-T)).toFixed(1)+'" rx="3" fill="#0EA5A5"/>';
-      g+='<text x="'+cx.toFixed(1)+'" y="'+(H-12)+'" text-anchor="middle" font-size="10" fill="#6B7689">'+d.labels[i]+'</text>';
+      g+='<rect class="tt-bar" data-i="'+i+'" x="'+x1.toFixed(1)+'" y="'+y(tv).toFixed(1)+'" width="'+bw+'" height="'+(ih-(y(tv)-T)).toFixed(1)+'" rx="3" fill="'+cTravel+'"/>';
+      g+='<rect class="tt-bar" data-i="'+i+'" x="'+x2.toFixed(1)+'" y="'+y(cv).toFixed(1)+'" width="'+bw+'" height="'+(ih-(y(cv)-T)).toFixed(1)+'" rx="3" fill="'+cCar+'"/>';
+      g+='<text x="'+cx.toFixed(1)+'" y="'+(H-12)+'" text-anchor="middle" font-size="10" fill="'+cAx2+'">'+d.labels[i]+'</text>';
       g+='<rect class="tt-hz" data-i="'+i+'" x="'+(L+band*i).toFixed(1)+'" y="'+T+'" width="'+band.toFixed(1)+'" height="'+ih+'" fill="transparent"/>';
     }
     el.innerHTML=g;
@@ -311,12 +321,13 @@ var root = document.getElementById('dash-root'); if(!root) return;
     var W=360,H=190,L=30,R=10,T=12,B=30, d=D.revenue, n=d.labels.length;
     var ymax=Math.max(1, Math.ceil(Math.max.apply(null,d.gross))), iw=W-L-R, ih=H-T-B, band=iw/n, bw=Math.min(30,band*0.56);
     function y(v){ return T+ih-(v/ymax)*ih; }
+    var cGrid=cssVar('--tt-chart-grid','#E3E9F3'), cAxis=cssVar('--tt-chart-axis','#9AA3B4'), cAx2=cssVar('--tt-chart-axis-2','#6B7689'), cTravel=cssVar('--tt-chart-travel','#2563C9'), cDim=cssVar('--tt-chart-dim','#CBD8EE');
     var g='';
-    for(var t=0;t<=ymax;t+=ymax/3){ var yy=y(t); g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy.toFixed(1)+'" y2="'+yy.toFixed(1)+'" stroke="#E3E9F3"/>'+'<text x="'+(L-7)+'" y="'+(yy+3.5).toFixed(1)+'" text-anchor="end" font-size="9.5" fill="#9AA3B4">'+(Math.round(t*100)/100)+'L</text>'; }
+    for(var t=0;t<=ymax;t+=ymax/3){ var yy=y(t); g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy.toFixed(1)+'" y2="'+yy.toFixed(1)+'" stroke="'+cGrid+'"/>'+'<text x="'+(L-7)+'" y="'+(yy+3.5).toFixed(1)+'" text-anchor="end" font-size="9.5" fill="'+cAxis+'">'+(Math.round(t*100)/100)+'L</text>'; }
     for(var i=0;i<n;i++){
       var cx=L+band*i+band/2, x=cx-bw/2, last=(i===n-1);
-      g+='<rect class="tt-bar" data-i="'+i+'" x="'+x.toFixed(1)+'" y="'+y(d.gross[i]).toFixed(1)+'" width="'+bw+'" height="'+(ih-(y(d.gross[i])-T)).toFixed(1)+'" rx="3" fill="'+(last?'#2563C9':'#CBD8EE')+'"/>';
-      g+='<text x="'+cx.toFixed(1)+'" y="'+(H-10)+'" text-anchor="middle" font-size="9.5" fill="#6B7689">'+d.labels[i]+'</text>';
+      g+='<rect class="tt-bar" data-i="'+i+'" x="'+x.toFixed(1)+'" y="'+y(d.gross[i]).toFixed(1)+'" width="'+bw+'" height="'+(ih-(y(d.gross[i])-T)).toFixed(1)+'" rx="3" fill="'+(last?cTravel:cDim)+'"/>';
+      g+='<text x="'+cx.toFixed(1)+'" y="'+(H-10)+'" text-anchor="middle" font-size="9.5" fill="'+cAx2+'">'+d.labels[i]+'</text>';
       g+='<rect class="tt-hz" data-i="'+i+'" x="'+(L+band*i).toFixed(1)+'" y="'+T+'" width="'+band.toFixed(1)+'" height="'+ih+'" fill="transparent"/>';
     }
     el.innerHTML=g;
@@ -365,6 +376,14 @@ var root = document.getElementById('dash-root'); if(!root) return;
   buildDep();
   drawBookings();
   drawRevenue();
+  // Re-read the chart tokens and repaint in place when the theme changes (charts are the
+  // only JS-set colours; every CSS-token surface recolours on its own via the attribute).
+  _themeRedraw = function(){
+    try {
+      sparkColor = {terra:cssVar('--tt-chart-travel','#2563C9'),sky:cssVar('--tt-chart-car','#0EA5A5'),gold:cssVar('--tt-chart-gold','#D9961F'),olive:cssVar('--tt-chart-olive','#1EA86A')};
+      buildPrimes(); drawBookings(); drawRevenue();
+    } catch (_) {}
+  };
   wireNav();
   var _ld2=$('tt-loader'); if(_ld2) _ld2.style.display='none';
 }
