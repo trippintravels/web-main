@@ -110,7 +110,7 @@ var root = document.getElementById('dash-root'); if(!root) return;
     $('primes').innerHTML = D.primes.map(function(m){
       return '<div class="tt-prime">'+sparkline(m.series, sparkColor[m.cls])
         +'<div class="cap"><span class="tt-ic '+m.cls+'">'+svg(I[m.ic])+'</span>'+m.label+'</div>'
-        +'<div class="tt-num">'+m.value+'</div>'
+        +'<div class="tt-num'+(m.neg?' neg':'')+'">'+m.value+'</div>'
         +'<div class="tt-meta"><span class="tt-sub">'+m.sub+'</span><span class="tt-delta '+m.dir+'">'+arrow(m.dir)+' '+m.delta+'</span></div></div>';
     }).join('');
   }
@@ -359,8 +359,8 @@ var root = document.getElementById('dash-root'); if(!root) return;
 
   /* ---------- init ---------- */
   try{
-    var res = await Promise.all(['travel-bookings','car-bookings','cars','drivers','users','payments'].map(function(p){ return get(p); }));
-    rawData = { travel:res[0].data, car:res[1].data, cars:res[2].data, drivers:res[3].data, users:res[4].data, payments:res[5].data };
+    var res = await Promise.all(['travel-bookings','car-bookings','cars','drivers','users','payments','expenses'].map(function(p){ return get(p); }));
+    rawData = { travel:res[0].data, car:res[1].data, cars:res[2].data, drivers:res[3].data, users:res[4].data, payments:res[5].data, expenses:res[6].data };
     D = computeD(rawData);
     pendingTotal = D._pendingTotal; pendingCount = D._pendingCount;
   }catch(e){

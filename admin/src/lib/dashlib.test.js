@@ -7,7 +7,7 @@ import { computeD } from '@/lib/dashlib.js';
 describe('computeD shape', () => {
   test('empty data produces a well-formed D without throwing', () => {
     const D = computeD({});
-    expect(D.primes).toHaveLength(4);
+    expect(D.primes).toHaveLength(5);
     expect(D.stats).toHaveLength(5);
     expect(D.trend.labels).toHaveLength(8);
     expect(Array.isArray(D.actions)).toBe(true);
@@ -59,6 +59,66 @@ describe('collection-month recognition in the month primes', () => {
     expect(D.primes[2].value).toBe('₹10,000');      // gross recognised in Nov
     expect(D.primes[3].label).toBe('Net profit');
     expect(D.primes[3].value).toBe('₹8,000');       // 10000 − 2000
+    expect(D.primes[4].label).toBe('Net after expenses');
+    expect(D.primes[4].value).toBe('₹8,000');       // no expenses this month → same as net
+    expect(D.primes[4].neg).toBe(false);
+  });
+
+  test('net after expenses subtracts the month\'s overhead expenses and can go negative', () => {
+    const data = {
+      travel: [{
+        id: 1, display_id: 'T1', booking_amount: 10000, cost_except_car: 2000, car_cost: 0, commission: 0,
+        start_date: '2026-11-20', end_date: '2026-11-25',
+      }],
+      payments: [{ travel_booking_id: 1, amount: 10000, received_on: '2026-11-20' }],
+      // two expenses dated in Nov: one car, one travel — both reduce the P&L regardless of payer
+      expenses: [
+        { id: 1, date: '2026-11-10', amount: 3000, category: 'car', paid_by_user_id: null },
+        { id: 2, date: '2026-11-12', amount: 9000, category: 'agency', paid_by_user_id: 1 },
+      ],
+    };
+    const D = computeD(data, '2026-11');
+    expect(D.primes[3].value).toBe('₹8,000');        // net, unchanged (before overheads)
+    expect(D.primes[4].label).toBe('Net after expenses');
+    expect(D.primes[4].value).toBe('−₹4,000');       // 8000 − 3000 − 9000, real minus sign
+    expect(D.primes[4].neg).toBe(true);
+    // the delta is an absolute rupee change, not a percentage: Oct had nothing, so
+    // this month is −4,000 vs 0 → a −₹4,000 move, flagged down.
+    expect(D.primes[4].delta).toBe('−₹4,000');
+    expect(D.primes[4].dir).toBe('down');
+  });
+
+  test('net-after-expenses delta reads a smaller loss as a positive (green) move', () => {
+    const data = {
+      // a bare payment just pins the switcher's range back to Oct (the range is built
+      // from booking/payment activity, not expenses) — it carries no booking id, so it
+      // adds no revenue or net.
+      payments: [{ received_on: '2026-10-01', amount: 0 }],
+      // Oct: a ₹20,000 car expense, no income → net after expenses = −20,000
+      // Nov: a ₹5,000 car expense, no income  → net after expenses = −5,000 (less loss)
+      expenses: [
+        { id: 1, date: '2026-10-10', amount: 20000, category: 'car', paid_by_user_id: null },
+        { id: 2, date: '2026-11-10', amount: 5000, category: 'car', paid_by_user_id: null },
+      ],
+    };
+    const D = computeD(data, '2026-11');
+    expect(D.primes[4].value).toBe('−₹5,000');
+    expect(D.primes[4].delta).toBe('+₹15,000');       // −5,000 − (−20,000) = +15,000
+    expect(D.primes[4].dir).toBe('up');               // a smaller loss is an improvement
+  });
+
+  test('an expense dated in another month does not dent the selected month', () => {
+    const data = {
+      travel: [{
+        id: 1, display_id: 'T1', booking_amount: 10000, cost_except_car: 2000, car_cost: 0, commission: 0,
+        start_date: '2026-11-20', end_date: '2026-11-25',
+      }],
+      payments: [{ travel_booking_id: 1, amount: 10000, received_on: '2026-11-20' }],
+      expenses: [{ id: 1, date: '2026-10-05', amount: 5000, category: 'car', paid_by_user_id: null }],
+    };
+    const D = computeD(data, '2026-11');
+    expect(D.primes[4].value).toBe('₹8,000');         // Oct expense doesn't touch Nov
+    expect(D.primes[4].neg).toBe(false);
   });
 
   test('with no month argument the primes default to the current month', () => {

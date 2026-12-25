@@ -191,7 +191,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-mb-hint{font-size:12px; color:var(--tt-muted);}
 #dash-root .tt-mb-reset{font-size:12px; font-weight:650; color:var(--tt-terra); background:none; border:none; cursor:pointer; padding:4px 2px;}
 #dash-root .tt-mb-reset:hover{text-decoration:underline;}
-#dash-root .tt-primes{display:grid; grid-template-columns:repeat(4,1fr); gap:14px;}
+#dash-root .tt-primes{display:grid; grid-template-columns:repeat(5,1fr); gap:14px;}
 #dash-root .tt-prime{position:relative; background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r);
   padding:16px 16px 14px; overflow:hidden;}
 #dash-root .tt-prime .cap{display:flex; align-items:center; gap:9px; color:var(--tt-ink-2); font-size:13px; font-weight:600;}
@@ -204,10 +204,11 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-ic.ink{background:var(--tt-neutral-tint); color:var(--tt-ink);}
 #dash-root .tt-ic.bad{background:var(--tt-bad-tint); color:var(--tt-bad);}
 #dash-root .tt-num{font-family:var(--tt-serif); font-size:38px; line-height:1; color:var(--tt-ink); margin:14px 0 0; letter-spacing:-.01em;}
+#dash-root .tt-num.neg{color:var(--tt-bad);}   /* a loss month (net after expenses < 0) */
 #dash-root .tt-num small{font-size:19px; color:var(--tt-muted); font-family:var(--tt-serif);}
 #dash-root .tt-meta{display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:9px;}
 #dash-root .tt-sub{font-size:12px; color:var(--tt-muted);}
-#dash-root .tt-delta{font-size:12px; font-weight:650; display:inline-flex; align-items:center; gap:3px;}
+#dash-root .tt-delta{font-size:12px; font-weight:650; display:inline-flex; align-items:center; gap:3px; white-space:nowrap;}
 #dash-root .tt-delta.up{color:var(--tt-olive);} #dash-root .tt-delta.down{color:var(--tt-bad);} #dash-root .tt-delta.flat{color:var(--tt-muted);}
 #dash-root .tt-spark{position:absolute; right:14px; top:14px; width:62px; height:22px; opacity:.9;}
 /* ---- stats ---- */

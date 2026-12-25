@@ -14,6 +14,9 @@ const MONF = ['January','February','March','April','May','June','July','August',
 const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const money = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 const moneyShort = (n) => { n = n || 0; return n >= 1e5 ? '₹' + (n/1e5).toFixed(2) + 'L' : money(n); };
+// Signed short money for figures that can go negative (net after expenses): a real
+// minus sign, abbreviated to L past a lakh in magnitude. HTML-only (never a PDF).
+const moneySigned = (n) => { n = Math.round(n || 0); const a = Math.abs(n), s = a >= 1e5 ? '₹' + (a/1e5).toFixed(2) + 'L' : '₹' + a.toLocaleString('en-IN'); return (n < 0 ? '−' : '') + s; };
 const fmtShort = (d) => d.getDate() + ' ' + MON[d.getMonth()];
 const rel = (s) => { if (!s) return ''; const ms = Date.now() - new Date(String(s).replace(' ','T')+'Z').getTime();
   const h = Math.floor(ms/3.6e6); if (h < 1) return 'just now'; if (h < 24) return h + 'h ago';
@@ -31,7 +34,8 @@ const expTag = (n) => (n < 0 ? 'Expired ' + Math.abs(n) + 'd' : 'Due in ' + n + 
 
 export function computeD(d, selMonth) {
   const travel = d.travel || [], car = d.car || [], cars = d.cars || [],
-        drivers = d.drivers || [], users = d.users || [], payments = d.payments || [];
+        drivers = d.drivers || [], users = d.users || [], payments = d.payments || [],
+        expenses = d.expenses || [];
   const t = D0();
 
   // payment sums
@@ -122,15 +126,27 @@ export function computeD(d, selMonth) {
   standalone.forEach(c => { const a = carAmount(c), fp = fullPaidMonth(a, bookDate(c), payCList[c.id] || []), g = a || 0, n = carNet(c) || 0;
     if (inWin(fp)) { pwGross[fp] += g; pwNet[fp] += n; }
     if (c.cancelled && c.cancelled_at && fp) { const ck = ym(c.cancelled_at); if (inWin(ck)) { pwGross[ck] -= g; pwNet[ck] -= n; } } });
+  // net after all overhead expenses (the Expenses screen): a monthly P&L figure —
+  // this month's booking net minus every expense dated in the month (both pots, any
+  // payer; same date-month basis the settlement engine reduces its pots on). Can be
+  // negative (a loss month), which the tile shows in red rather than clamping to 0.
+  const pwExp = {}; pWin.forEach(k => pwExp[k] = 0);
+  expenses.forEach(e => { const k = ym(e.date); if (inWin(k)) pwExp[k] += (e.amount || 0); });
+  const pwNetAfter = {}; pWin.forEach(k => pwNetAfter[k] = (pwNet[k] || 0) - (pwExp[k] || 0));
   const selK = pWin[5], prvK = pWin[4];
   const selMonIdx = Number(selK.split('-')[1]) - 1;
   const numD = (cur, prv) => { const diff = cur - prv; return { delta: (diff>=0?'+':'') + diff, dir: diff>0?'up':diff<0?'down':'flat' }; };
   const pctD = (cur, prv) => { const p = prv > 0 ? Math.round((cur-prv)/prv*100) : (cur > 0 ? 100 : 0); return { delta: (p>=0?'+':'') + p + '%', dir: p>0?'up':p<0?'down':'flat' }; };
+  // Absolute rupee change — for a figure that can be negative (net after expenses),
+  // where a percentage is meaningless across a sign flip. A smaller loss reads as a
+  // positive (green) delta, which is the honest signal.
+  const moneyD = (cur, prv) => { const diff = Math.round((cur||0) - (prv||0)); return { delta: (diff > 0 ? '+' : '') + moneySigned(diff), dir: diff>0?'up':diff<0?'down':'flat' }; };
   const primes = [
     Object.assign({ ic:'travel', cls:'terra', label:'Travel bookings', value:String(pwTravel[selK]), sub: MON[selMonIdx]+' · trips', dlabel:'vs last month', series: pWin.map(k=>pwTravel[k]) }, numD(pwTravel[selK], pwTravel[prvK])),
     Object.assign({ ic:'car', cls:'sky', label:'Car bookings', value:String(pwCar[selK]), sub:'incl. '+pwCarLinked[selK]+' travel-linked', dlabel:'vs last month', series: pWin.map(k=>pwCar[k]) }, numD(pwCar[selK], pwCar[prvK])),
     Object.assign({ ic:'rev', cls:'gold', label:'Revenue', value: moneyShort(pwGross[selK]), sub: MON[selMonIdx]+' · gross', dlabel:'vs last month', series: pWin.map(k=>+(pwGross[k]/1e5).toFixed(2)) }, pctD(pwGross[selK], pwGross[prvK])),
-    Object.assign({ ic:'rev', cls:'olive', label:'Net profit', value: moneyShort(pwNet[selK]), sub: MON[selMonIdx]+' · net', dlabel:'vs last month', series: pWin.map(k=>+(pwNet[k]/1e5).toFixed(2)) }, pctD(pwNet[selK], pwNet[prvK])),
+    Object.assign({ ic:'rev', cls:'olive', label:'Net profit', value: moneyShort(pwNet[selK]), sub: MON[selMonIdx]+' · after trip costs', dlabel:'vs last month', series: pWin.map(k=>+(pwNet[k]/1e5).toFixed(2)) }, pctD(pwNet[selK], pwNet[prvK])),
+    Object.assign({ ic:'rev', cls:'olive', label:'Net after expenses', value: moneySigned(pwNetAfter[selK]), sub: MON[selMonIdx]+' · all-in', dlabel:'vs last month', neg: pwNetAfter[selK] < 0, series: pWin.map(k=>+(pwNetAfter[k]/1e5).toFixed(2)) }, moneyD(pwNetAfter[selK], pwNetAfter[prvK])),
   ];
   const primeMonth = { sel: selK, label: MONF[selMonIdx] + ' ' + selK.split('-')[0], isCurrent: selK === nowKey,
     prev: selK > earliestKey ? ymAdd(selK, -1) : null, next: selK < nowKey ? ymAdd(selK, 1) : null, earliest: earliestKey, current: nowKey };
