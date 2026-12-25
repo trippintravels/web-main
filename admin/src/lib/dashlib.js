@@ -1,7 +1,7 @@
 // Pure data layer for the dashboard — turns raw API rows into the `D` object
 // the design's build/draw functions already consume. No DOM, no network here,
 // so it is unit-testable on its own.
-import { fullPaidMonth } from '@/lib/settlelib.js';  // monthly revenue is cash-basis, aligned with the settlement engine
+import { fullPaidMonth, fullPaidDate } from '@/lib/settlelib.js';  // monthly revenue is cash-basis, aligned with the settlement engine
 
 const D0 = () => { const t = new Date(); t.setHours(0,0,0,0); return t; };
 const days = (s) => { if (!s) return null; const t = D0(); return Math.ceil((new Date(String(s).slice(0,10)) - t) / 864e5); };
@@ -32,7 +32,7 @@ const carAmount = (c) => {
 const sevForDays = (n) => (n == null ? 'low' : n < 0 ? 'high' : n <= 7 ? 'high' : n <= 21 ? 'med' : 'low');
 const expTag = (n) => (n < 0 ? 'Expired ' + Math.abs(n) + 'd' : 'Due in ' + n + ' day' + (n === 1 ? '' : 's'));
 
-export function computeD(d, selMonth) {
+export function computeD(d, selMonth, range) {
   const travel = d.travel || [], car = d.car || [], cars = d.cars || [],
         drivers = d.drivers || [], users = d.users || [], payments = d.payments || [],
         expenses = d.expenses || [];
@@ -133,6 +133,12 @@ export function computeD(d, selMonth) {
   const pwExp = {}; pWin.forEach(k => pwExp[k] = 0);
   expenses.forEach(e => { const k = ym(e.date); if (inWin(k)) pwExp[k] += (e.amount || 0); });
   const pwNetAfter = {}; pWin.forEach(k => pwNetAfter[k] = (pwNet[k] || 0) - (pwExp[k] || 0));
+  // Cash collected — a pure collection-basis tile: every payment counted in the month it
+  // was RECEIVED (received_on), matching the Payments screen exactly. Deliberately separate
+  // from the recognition-basis revenue/net above (which book a booking's full value in the
+  // month it is fully paid), so the two bases are never mixed inside one figure.
+  const pwCash = {}; pWin.forEach(k => pwCash[k] = 0);
+  payments.forEach(p => { const k = ym(p.received_on); if (inWin(k)) pwCash[k] += (p.amount || 0); });
   const selK = pWin[5], prvK = pWin[4];
   const selMonIdx = Number(selK.split('-')[1]) - 1;
   const numD = (cur, prv) => { const diff = cur - prv; return { delta: (diff>=0?'+':'') + diff, dir: diff>0?'up':diff<0?'down':'flat' }; };
@@ -142,14 +148,48 @@ export function computeD(d, selMonth) {
   // positive (green) delta, which is the honest signal.
   const moneyD = (cur, prv) => { const diff = Math.round((cur||0) - (prv||0)); return { delta: (diff > 0 ? '+' : '') + moneySigned(diff), dir: diff>0?'up':diff<0?'down':'flat' }; };
   const primes = [
-    Object.assign({ ic:'travel', cls:'terra', label:'Travel bookings', value:String(pwTravel[selK]), sub: MON[selMonIdx]+' · trips', dlabel:'vs last month', series: pWin.map(k=>pwTravel[k]) }, numD(pwTravel[selK], pwTravel[prvK])),
-    Object.assign({ ic:'car', cls:'sky', label:'Car bookings', value:String(pwCar[selK]), sub:'incl. '+pwCarLinked[selK]+' travel-linked', dlabel:'vs last month', series: pWin.map(k=>pwCar[k]) }, numD(pwCar[selK], pwCar[prvK])),
-    Object.assign({ ic:'rev', cls:'gold', label:'Revenue', value: moneyShort(pwGross[selK]), sub: MON[selMonIdx]+' · gross', dlabel:'vs last month', series: pWin.map(k=>+(pwGross[k]/1e5).toFixed(2)) }, pctD(pwGross[selK], pwGross[prvK])),
-    Object.assign({ ic:'rev', cls:'olive', label:'Net profit', value: moneyShort(pwNet[selK]), sub: MON[selMonIdx]+' · after trip costs', dlabel:'vs last month', series: pWin.map(k=>+(pwNet[k]/1e5).toFixed(2)) }, pctD(pwNet[selK], pwNet[prvK])),
-    Object.assign({ ic:'rev', cls:'olive', label:'Net after expenses', value: moneySigned(pwNetAfter[selK]), sub: MON[selMonIdx]+' · all-in', dlabel:'vs last month', neg: pwNetAfter[selK] < 0, series: pWin.map(k=>+(pwNetAfter[k]/1e5).toFixed(2)) }, moneyD(pwNetAfter[selK], pwNetAfter[prvK])),
+    Object.assign({ ic:'travel', cls:'terra', label:'Travel bookings', det:'travel', value:String(pwTravel[selK]), sub: MON[selMonIdx]+' · trips', dlabel:'vs last month', series: pWin.map(k=>pwTravel[k]) }, numD(pwTravel[selK], pwTravel[prvK])),
+    Object.assign({ ic:'car', cls:'sky', label:'Car bookings', det:'carb', value:String(pwCar[selK]), sub:'incl. '+pwCarLinked[selK]+' travel-linked', dlabel:'vs last month', series: pWin.map(k=>pwCar[k]) }, numD(pwCar[selK], pwCar[prvK])),
+    Object.assign({ ic:'rev', cls:'gold', label:'Revenue', det:'revenue', value: moneyShort(pwGross[selK]), sub: MON[selMonIdx]+' · gross', dlabel:'vs last month', series: pWin.map(k=>+(pwGross[k]/1e5).toFixed(2)) }, pctD(pwGross[selK], pwGross[prvK])),
+    Object.assign({ ic:'rev', cls:'olive', label:'Net profit', det:'net', value: moneyShort(pwNet[selK]), sub: MON[selMonIdx]+' · after trip costs', dlabel:'vs last month', series: pWin.map(k=>+(pwNet[k]/1e5).toFixed(2)) }, pctD(pwNet[selK], pwNet[prvK])),
+    Object.assign({ ic:'rev', cls:'olive', label:'Net after expenses', det:'netexp', value: moneySigned(pwNetAfter[selK]), sub: MON[selMonIdx]+' · all-in', dlabel:'vs last month', neg: pwNetAfter[selK] < 0, series: pWin.map(k=>+(pwNetAfter[k]/1e5).toFixed(2)) }, moneyD(pwNetAfter[selK], pwNetAfter[prvK])),
+    Object.assign({ ic:'pay', cls:'ink', label:'Cash collected', det:'cash', value: moneyShort(pwCash[selK]), sub: MON[selMonIdx]+' · received', dlabel:'vs last month', series: pWin.map(k=>+(pwCash[k]/1e5).toFixed(2)) }, pctD(pwCash[selK], pwCash[prvK])),
   ];
   const primeMonth = { sel: selK, label: MONF[selMonIdx] + ' ' + selK.split('-')[0], isCurrent: selK === nowKey,
     prev: selK > earliestKey ? ymAdd(selK, -1) : null, next: selK < nowKey ? ymAdd(selK, 1) : null, earliest: earliestKey, current: nowKey };
+
+  // Optional custom date-range scope for the prime tiles. When a {from,to} range (ISO
+  // dates) is given, the five figures are summed over that exact span instead of a month:
+  // counts by trip date, revenue/net by the DATE each booking becomes fully paid, net-
+  // after-expenses less expenses dated in the span (a cancellation reverses at its
+  // cancelled_at date). No 6-month sparkline or vs-last-month delta applies to a span, so
+  // these primes carry neither — buildPrimes hides both when they are absent.
+  let primeRange = null, rangePrimes = null;
+  if (range && range.from && range.to) {
+    const from = range.from, to = range.to, inR = (ds) => ds != null && ds >= from && ds <= to;
+    let tc = 0, cc = 0, cl = 0, rG = 0, rN = 0, rExp = 0, rCash = 0;
+    travel.forEach(b => { if (inR(bookDate(b))) tc++; });
+    car.forEach(c => { if (inR(bookDate(c))) { cc++; if (c.origin === 'travel') cl++; } });
+    travel.forEach(b => { const fp = fullPaidDate(travelAmt(b), bookDate(b), payTList[b.id] || []);
+      const lc = linkedCar[b.id], g = travelAmt(b), n = travelNet(b) + (lc ? (carNet(lc) || 0) : 0);
+      if (inR(fp)) { rG += g; rN += n; }
+      if (b.cancelled && b.cancelled_at && fp) { const cd = String(b.cancelled_at).slice(0,10); if (inR(cd)) { rG -= g; rN -= n; } } });
+    standalone.forEach(c => { const a = carAmount(c), fp = fullPaidDate(a, bookDate(c), payCList[c.id] || []), g = a || 0, n = carNet(c) || 0;
+      if (inR(fp)) { rG += g; rN += n; }
+      if (c.cancelled && c.cancelled_at && fp) { const cd = String(c.cancelled_at).slice(0,10); if (inR(cd)) { rG -= g; rN -= n; } } });
+    expenses.forEach(e => { if (inR(String(e.date).slice(0,10))) rExp += (e.amount || 0); });
+    payments.forEach(p => { if (inR(String(p.received_on).slice(0,10))) rCash += (p.amount || 0); });
+    const rNa = rN - rExp;
+    rangePrimes = [
+      { ic:'travel', cls:'terra', label:'Travel bookings', det:'travel', value:String(tc), sub:'trips in range' },
+      { ic:'car', cls:'sky', label:'Car bookings', det:'carb', value:String(cc), sub:'incl. '+cl+' travel-linked' },
+      { ic:'rev', cls:'gold', label:'Revenue', det:'revenue', value: moneyShort(rG), sub:'gross · in range' },
+      { ic:'rev', cls:'olive', label:'Net profit', det:'net', value: moneyShort(rN), sub:'after trip costs' },
+      { ic:'rev', cls:'olive', label:'Net after expenses', det:'netexp', value: moneySigned(rNa), sub:'all-in', neg: rNa < 0 },
+      { ic:'pay', cls:'ink', label:'Cash collected', det:'cash', value: moneyShort(rCash), sub:'received · in range' },
+    ];
+    primeRange = { from, to };
+  }
 
   // ---- stats ----
   const activeCars = cars.filter(c => c.active);
@@ -221,7 +261,7 @@ export function computeD(d, selMonth) {
   const departures = dep.slice(0,4).map(x => { const dt = new Date(String(x._d).slice(0,10));
     return { d: String(dt.getDate()), m: DOW[dt.getDay()], place: x.place, guests: x.guests, stat: x.hasDriver?'ok':'due', sl: x.hasDriver?'Ready':'Needs driver' }; });
 
-  return { primes, primeMonth, stats, trend:{ labels: labels8, travel: trTravel, car: trCar },
+  return { primes: rangePrimes || primes, primeMonth, primeRange, stats, trend:{ labels: labels8, travel: trTravel, car: trCar },
     revenue:{ labels: months.map(m=>m.label), gross: revGross, net: revNet },
     actions, filters, activity, departures,
     _pendingTotal: pendingTotal, _pendingCount: pendingCount,

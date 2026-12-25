@@ -57,6 +57,21 @@ export function fullPaidMonth(gross, date, pays){
   return null;
 }
 
+// the exact DATE (YYYY-MM-DD) the cumulative payments first reach gross — the day a booking
+// becomes fully paid (fullPaidMonth is this reduced to its month). null if gross is unknown
+// or the booking is not yet fully paid. Used by the dashboard's custom date-range scope,
+// which needs day-level recognition rather than a whole month.
+export function fullPaidDate(gross, date, pays){
+  if (gross == null) return null;
+  if (gross <= 0) return date ? String(date).slice(0, 10) : null;
+  let cum = 0;
+  for (const p of pays.slice().sort((a, b) => String(a.received_on).localeCompare(String(b.received_on)))) {
+    cum += (num(p.amount) || 0);
+    if (cum >= gross) return String(p.received_on).slice(0, 10);
+  }
+  return null;
+}
+
 // rotate-residual integer split of A among members[], residual starts at seed%n.
 // Works for negative A too (floor division), so it also splits a withheld remainder.
 export function distribute(A, members, seed){

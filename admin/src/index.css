@@ -183,7 +183,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-group .rule{height:1px; background:var(--tt-line); flex:1;}
 /* ---- KPI primary ---- */
 /* month switcher above the top-4 cards */
-#dash-root .tt-monthbar{display:flex; align-items:center; gap:10px; margin:0 2px 13px; flex-wrap:wrap;}
+#dash-root .tt-monthbar{display:flex; align-items:center; gap:10px; margin:0 0 13px; flex-wrap:wrap;}
 #dash-root .tt-mb-nav{display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-ink-2); border-radius:8px; cursor:pointer; font-size:10px; line-height:1;}
 #dash-root .tt-mb-nav:hover:not(:disabled){border-color:var(--tt-terra); color:var(--tt-terra);}
 #dash-root .tt-mb-nav:disabled{opacity:.35; cursor:default;}
@@ -191,7 +191,51 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-mb-hint{font-size:12px; color:var(--tt-muted);}
 #dash-root .tt-mb-reset{font-size:12px; font-weight:650; color:var(--tt-terra); background:none; border:none; cursor:pointer; padding:4px 2px;}
 #dash-root .tt-mb-reset:hover{text-decoration:underline;}
-#dash-root .tt-primes{display:grid; grid-template-columns:repeat(5,1fr); gap:14px;}
+/* month stepper vs. custom date-range: one is active, the other dimmed (self-exclusive) */
+#dash-root .tt-mb-month{display:flex; align-items:center; gap:10px; transition:opacity .15s;}
+#dash-root .tt-mb-month.off{opacity:.45;}
+#dash-root .tt-mb-custom{display:flex; align-items:center; gap:7px; margin-left:auto; flex-wrap:wrap;}
+#dash-root .tt-mb-custom:not(.on){opacity:.8;}
+#dash-root .tt-mb-clabel{font-size:12px; font-weight:650; color:var(--tt-muted);}
+#dash-root .tt-mb-custom.on .tt-mb-clabel{color:var(--tt-terra);}
+#dash-root .tt-mb-dash{color:var(--tt-muted);}
+#dash-root .tt-mb-custom .tt-date-skin{width:130px; flex:0 0 auto;}
+/* compact the month-bar date fields so they sit level with the Apply/clear buttons; the
+   native input is styled too (not just the resting face) so the focused state stays tidy.
+   The calendar-picker indicator is left native — recolouring it renders muddy in Safari. */
+#dash-root .tt-mb-custom input[type="date"]{box-sizing:border-box; height:30px; padding:5px 10px; font-size:13px; border:1px solid var(--tt-line); border-radius:8px; background:var(--tt-paper); color:var(--tt-ink);}
+#dash-root .tt-mb-custom .tt-date-face{padding:5px 10px; font-size:13px; border-radius:8px;}
+#dash-root .tt-mb-apply{box-sizing:border-box; height:30px; font-size:12px; font-weight:650; color:var(--tt-terra); background:var(--tt-paper); border:1px solid var(--tt-terra); border-radius:8px; padding:0 12px; cursor:pointer;}
+#dash-root .tt-mb-apply:hover{background:var(--tt-cream-2);}
+#dash-root .tt-mb-clear{display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-ink-2); border-radius:8px; cursor:pointer; font-size:11px;}
+#dash-root .tt-mb-clear:hover{border-color:var(--tt-bad); color:var(--tt-bad);}
+#dash-root .tt-mb-err{font-size:12px; color:var(--tt-bad);}
+/* when there's no message, drop it from the flex flow so its leading gap doesn't push the
+   Apply/✕ button left of the cluster's right edge (keeps it flush with the rightmost tile) */
+#dash-root .tt-mb-err:empty{display:none;}
+#dash-root .tt-mb-note{flex-basis:100%; font-size:12px; color:var(--tt-muted); margin-top:1px; text-align:right;}
+/* prime tiles are clickable → a read-only detail drawer (openModal) */
+#dash-root .tt-prime-click{cursor:pointer; transition:border-color .12s, box-shadow .12s;}
+#dash-root .tt-prime-click:hover{border-color:var(--tt-terra); box-shadow:var(--tt-sh);}
+#dash-root .tt-prime-click:focus-visible{outline:2px solid var(--tt-terra); outline-offset:2px;}
+#dash-root .tt-td-count{font-size:12px; font-weight:650; color:var(--tt-muted); margin-bottom:8px;}
+#dash-root .tt-td-formula{font-size:12.5px; color:var(--tt-ink-2); background:var(--tt-cream-2); border-radius:8px; padding:9px 11px; margin-bottom:10px;}
+#dash-root .tt-td-row{display:flex; align-items:flex-start; justify-content:space-between; gap:10px; padding:9px 0; border-top:1px solid var(--tt-line);}
+#dash-root .tt-td-row:first-of-type{border-top:none;}
+#dash-root .tt-td-main{min-width:0;}
+#dash-root .tt-td-id{font-weight:700; color:var(--tt-ink);}
+#dash-root .tt-td-sub{font-size:12px; color:var(--tt-muted); margin-top:2px;}
+#dash-root .tt-td-amt{font-variant-numeric:tabular-nums; font-weight:650; color:var(--tt-ink); white-space:nowrap; flex:none;}
+#dash-root .tt-td-amt.neg{color:var(--tt-bad);}
+#dash-root .tt-td-row.off{opacity:.55;}
+#dash-root .tt-td-x{font-size:11px; font-weight:650; color:var(--tt-bad); margin-left:4px;}
+#dash-root .tt-td-sec{font-size:11px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; color:var(--tt-muted); margin:13px 0 2px;}
+#dash-root .tt-td-sub2{display:flex; justify-content:space-between; gap:10px; padding:9px 0; border-top:1px solid var(--tt-line); font-weight:650; color:var(--tt-ink-2);}
+#dash-root .tt-td-sub2.muted{color:var(--tt-muted); font-weight:500;}
+#dash-root .tt-td-total{display:flex; justify-content:space-between; gap:10px; padding:11px 0 2px; border-top:2px solid var(--tt-ink); margin-top:4px; font-family:var(--tt-serif); font-size:17px; font-weight:800; color:var(--tt-ink);}
+#dash-root .tt-td-total .neg{color:var(--tt-bad);}
+#dash-root .tt-td-empty{font-size:13px; color:var(--tt-muted); padding:12px 0;}
+#dash-root .tt-primes{display:grid; grid-template-columns:repeat(6,1fr); gap:14px;}
 #dash-root .tt-prime{position:relative; background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r);
   padding:16px 16px 14px; overflow:hidden;}
 #dash-root .tt-prime .cap{display:flex; align-items:center; gap:9px; color:var(--tt-ink-2); font-size:13px; font-weight:600;}

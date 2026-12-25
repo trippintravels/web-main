@@ -7,7 +7,7 @@ import { computeD } from '@/lib/dashlib.js';
 describe('computeD shape', () => {
   test('empty data produces a well-formed D without throwing', () => {
     const D = computeD({});
-    expect(D.primes).toHaveLength(5);
+    expect(D.primes).toHaveLength(6);
     expect(D.stats).toHaveLength(5);
     expect(D.trend.labels).toHaveLength(8);
     expect(Array.isArray(D.actions)).toBe(true);
@@ -62,6 +62,24 @@ describe('collection-month recognition in the month primes', () => {
     expect(D.primes[4].label).toBe('Net after expenses');
     expect(D.primes[4].value).toBe('₹8,000');       // no expenses this month → same as net
     expect(D.primes[4].neg).toBe(false);
+    expect(D.primes[5].label).toBe('Cash collected');
+    expect(D.primes[5].value).toBe('₹10,000');      // the Nov payment, by received_on
+  });
+
+  test('cash collected is pure collection basis — splits across months, unlike recognised revenue', () => {
+    const data = {
+      travel: [{ id: 1, display_id: 'T1', booking_amount: 20000, cost_except_car: 0, car_cost: 0, commission: 0, start_date: '2026-10-20', end_date: '2026-10-25' }],
+      payments: [
+        { travel_booking_id: 1, amount: 15000, received_on: '2026-10-28' }, // deposit — cash in Oct
+        { travel_booking_id: 1, amount: 5000, received_on: '2026-11-04' },  // final — cash in Nov, booking now fully paid
+      ],
+    };
+    const oct = computeD(data, '2026-10');
+    expect(oct.primes[2].value).toBe('₹0');          // Revenue: not recognised until fully paid (Nov)
+    expect(oct.primes[5].value).toBe('₹15,000');     // Cash: the Oct deposit
+    const nov = computeD(data, '2026-11');
+    expect(nov.primes[2].value).toBe('₹20,000');     // Revenue: full gross recognised in Nov (completion)
+    expect(nov.primes[5].value).toBe('₹5,000');      // Cash: only the Nov final payment
   });
 
   test('net after expenses subtracts the month\'s overhead expenses and can go negative', () => {
@@ -125,5 +143,58 @@ describe('collection-month recognition in the month primes', () => {
     const D = computeD({});
     expect(D.primeMonth.sel).toBe('2026-12');
     expect(D.primeMonth.isCurrent).toBe(true);
+  });
+});
+
+describe('custom date-range scope for the prime tiles', () => {
+  const data = {
+    travel: [{
+      id: 1, display_id: 'T1', booking_amount: 10000, cost_except_car: 2000, car_cost: 0, commission: 0,
+      start_date: '2026-10-02', end_date: '2026-10-05',
+    }],
+    car: [{
+      id: 2, display_id: 'C1', origin: 'standalone', pricing_type: 'flat', flat_fare: 4000,
+      toll: 0, driver_cost: 0, commission: 0, start_date: '2026-10-10', end_date: '2026-10-12',
+    }],
+    payments: [
+      { travel_booking_id: 1, amount: 10000, received_on: '2026-10-20' }, // T1 fully paid 20 Oct
+      { car_booking_id: 2, amount: 4000, received_on: '2026-11-03' },     // C1 fully paid 3 Nov
+    ],
+    expenses: [{ id: 1, date: '2026-10-15', amount: 1000, category: 'car', paid_by_user_id: null }],
+  };
+
+  test('sums the five figures over an exact day span, by trip date and fully-paid date', () => {
+    const D = computeD(data, null, { from: '2026-10-01', to: '2026-10-31' });
+    expect(D.primeRange).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+    expect(D.primes[0].value).toBe('1');        // one travel trip in Oct (by trip date)
+    expect(D.primes[1].value).toBe('1');        // one car hire in Oct
+    expect(D.primes[2].value).toBe('₹10,000');  // T1 fully paid 20 Oct; C1's cash lands in Nov
+    expect(D.primes[3].value).toBe('₹8,000');   // T1 net; C1 excluded
+    expect(D.primes[4].value).toBe('₹7,000');   // 8000 − 1000 Oct expense
+    expect(D.primes[4].neg).toBe(false);
+    expect(D.primes[5].label).toBe('Cash collected');
+    expect(D.primes[5].value).toBe('₹10,000');  // only T1's Oct cash; C1's lands in Nov
+  });
+
+  test('range primes carry no sparkline series or vs-last-month delta', () => {
+    const D = computeD(data, null, { from: '2026-10-01', to: '2026-10-31' });
+    expect(D.primes[2].series).toBeUndefined();
+    expect(D.primes[2].delta).toBeUndefined();
+  });
+
+  test('the same data over November recognises the car cash, not October\'s', () => {
+    const D = computeD(data, null, { from: '2026-11-01', to: '2026-11-30' });
+    expect(D.primes[0].value).toBe('0');        // no trips dated in Nov
+    expect(D.primes[1].value).toBe('0');
+    expect(D.primes[2].value).toBe('₹4,000');   // C1 fully paid 3 Nov
+    expect(D.primes[3].value).toBe('₹4,000');   // C1 net (no costs)
+    expect(D.primes[4].value).toBe('₹4,000');   // no Nov expenses
+    expect(D.primes[5].value).toBe('₹4,000');   // C1's cash, received 3 Nov
+  });
+
+  test('no range argument leaves the month primes untouched (series present)', () => {
+    const D = computeD(data);
+    expect(D.primeRange).toBe(null);
+    expect(Array.isArray(D.primes[2].series)).toBe(true);
   });
 });

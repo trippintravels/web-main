@@ -6,8 +6,27 @@
 // (Σ partner totals ≡ travelDist + carDist + reimburse-paid).
 import { describe, expect, test } from 'vitest';
 import {
-  carAmount, carNet, travelNet, fullPaidMonth, distribute, rollForward, stepPot, computeSettlement,
+  carAmount, carNet, travelNet, fullPaidMonth, fullPaidDate, distribute, rollForward, stepPot, computeSettlement,
 } from '@/lib/settlelib.js';
+
+describe('fullPaidDate', () => {
+  test('returns the exact date the cumulative payments first reach gross', () => {
+    const pays = [
+      { amount: 4000, received_on: '2026-10-05' },
+      { amount: 6000, received_on: '2026-11-03' },   // crosses 10000 here
+    ];
+    expect(fullPaidDate(10000, '2026-10-01', pays)).toBe('2026-11-03');
+  });
+  test('is null while still part-paid', () => {
+    expect(fullPaidDate(10000, '2026-10-01', [{ amount: 4000, received_on: '2026-10-05' }])).toBe(null);
+  });
+  test('a zero-gross booking is recognised on its booking date', () => {
+    expect(fullPaidDate(0, '2026-10-01', [])).toBe('2026-10-01');
+  });
+  test('null gross (unknown fare) is null', () => {
+    expect(fullPaidDate(null, '2026-10-01', [])).toBe(null);
+  });
+});
 
 describe('carAmount', () => {
   test('flat pricing returns the flat fare', () => {

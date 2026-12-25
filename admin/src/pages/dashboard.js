@@ -3,6 +3,8 @@
 
 import { get, post, patch } from '@/api/client.js';
 import { computeD } from '@/lib/dashlib.js';
+import { tileDetail } from '@/lib/tiledetail.js';
+import { formatHouse } from '@/lib/datefmt.js';
 import { I, svg } from '@/components/icons.js';
 import { openModal } from '@/components/formmodal.js';
 
@@ -104,33 +106,127 @@ var root = document.getElementById('dash-root'); if(!root) return;
     var last=pts[pts.length-1].split(',');
     return '<svg class="tt-spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="'+last[0]+'" cy="'+last[1]+'" r="1.9" fill="'+color+'"/></svg>';
   }
-  var sparkColor={terra:cssVar('--tt-chart-travel','#2563C9'),sky:cssVar('--tt-chart-car','#0EA5A5'),gold:cssVar('--tt-chart-gold','#D9961F'),olive:cssVar('--tt-chart-olive','#1EA86A')};
+  var sparkColor={terra:cssVar('--tt-chart-travel','#2563C9'),sky:cssVar('--tt-chart-car','#0EA5A5'),gold:cssVar('--tt-chart-gold','#D9961F'),olive:cssVar('--tt-chart-olive','#1EA86A'),ink:cssVar('--tt-chart-axis-2','#6B7689')};
 
   function buildPrimes(){
     $('primes').innerHTML = D.primes.map(function(m){
-      return '<div class="tt-prime">'+sparkline(m.series, sparkColor[m.cls])
+      // custom-range primes carry no 6-month series or vs-last-month delta — hide both.
+      return '<div class="tt-prime tt-prime-click" data-tile="'+(m.det||'')+'" role="button" tabindex="0" aria-label="'+m.label+' — details">'+(m.series?sparkline(m.series, sparkColor[m.cls]):'')
         +'<div class="cap"><span class="tt-ic '+m.cls+'">'+svg(I[m.ic])+'</span>'+m.label+'</div>'
         +'<div class="tt-num'+(m.neg?' neg':'')+'">'+m.value+'</div>'
-        +'<div class="tt-meta"><span class="tt-sub">'+m.sub+'</span><span class="tt-delta '+m.dir+'">'+arrow(m.dir)+' '+m.delta+'</span></div></div>';
+        +'<div class="tt-meta"><span class="tt-sub">'+m.sub+'</span>'+(m.delta!=null?'<span class="tt-delta '+m.dir+'">'+arrow(m.dir)+' '+m.delta+'</span>':'')+'</div></div>';
     }).join('');
+    // each tile opens a read-only detail drawer, scoped to the active month/range.
+    $('primes').querySelectorAll('[data-tile]').forEach(function(el){
+      var open=function(){ openTileDrawer(el.getAttribute('data-tile')); };
+      el.addEventListener('click', open);
+      el.addEventListener('keydown', function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); open(); } });
+    });
   }
-  // month switcher for the top-4 cards only (lower stats + charts stay live/current)
+  var TILE_TITLE={ travel:'Travel bookings', carb:'Car bookings', revenue:'Revenue', net:'Net profit', netexp:'Net after expenses', cash:'Cash collected' };
+  function openTileDrawer(which){
+    if(!which || !rawData) return;
+    var scope = D.primeRange ? { from:D.primeRange.from, to:D.primeRange.to } : { month: D.primeMonth && D.primeMonth.sel };
+    var label = D.primeRange ? (formatHouse(D.primeRange.from)+' – '+formatHouse(D.primeRange.to)) : (D.primeMonth ? D.primeMonth.label : '');
+    openModal({ title:(TILE_TITLE[which]||'Details')+' · '+label, body:tileDetailBody(tileDetail(rawData, scope, which)) });
+  }
+  function tileDetailBody(d){
+    var esc=function(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); };
+    var sgn=function(n){ n=Math.round(n||0); var s='₹'+Math.abs(n).toLocaleString('en-IN'); return (n<0?'−':'')+s; };
+    var row=function(id,who,sub,amt,opts){ opts=opts||{};
+      return '<div class="tt-td-row'+(opts.off?' off':'')+'"><div class="tt-td-main"><span class="tt-td-id">'+esc(id)+'</span> '+esc(who)
+        +(opts.badge?' <span class="tt-td-x">'+esc(opts.badge)+'</span>':'')+'<div class="tt-td-sub">'+esc(sub)+'</div></div>'
+        +'<div class="tt-td-amt'+(amt!=null&&amt<0?' neg':'')+'">'+(amt==null?'—':sgn(amt))+'</div></div>'; };
+    if(d.kind==='list'){
+      if(!d.rows.length) return '<div class="tt-td-empty">No '+d.noun+' in this period.</div>';
+      return '<div class="tt-td-count">'+d.count+' '+d.noun+'</div>'
+        +d.rows.map(function(r){ return row(r.id,r.who,r.sub,r.amount,{ off:r.cancelled, badge:r.cancelled?'Cancelled':'' }); }).join('');
+    }
+    if(d.kind==='cash'){
+      if(!d.rows.length) return '<div class="tt-td-empty">No payments received in this period.</div>';
+      return '<div class="tt-td-formula">'+esc(d.formula)+'</div>'
+        +'<div class="tt-td-count">'+d.count+' payment'+(d.count===1?'':'s')+'</div>'
+        +d.rows.map(function(r){ return row(r.id,r.who,r.sub,r.amount); }).join('')
+        +'<div class="tt-td-total"><span>Total</span><span>'+sgn(d.total)+'</span></div>';
+    }
+    var body='<div class="tt-td-formula">'+esc(d.formula)+'</div>';
+    body += d.rows.length ? d.rows.map(function(r){ return row(r.id,r.who,r.sub,r.amount); }).join('')
+                          : '<div class="tt-td-empty">No bookings fully paid in this period.</div>';
+    if(d.which==='netexp'){
+      body += '<div class="tt-td-sub2">Net after trip costs<span class="tt-td-amt">'+sgn(d.netSubtotal)+'</span></div>';
+      if(d.expenses.length){
+        body += '<div class="tt-td-sec">Expenses</div>'
+          + d.expenses.map(function(e){ return row(e.id,e.who,e.sub,e.amount); }).join('');
+      } else {
+        body += '<div class="tt-td-sub2 muted">No expenses in this period<span class="tt-td-amt">₹0</span></div>';
+      }
+    }
+    body += '<div class="tt-td-total"><span>Total</span><span class="'+(d.total<0?'neg':'')+'">'+sgn(d.total)+'</span></div>';
+    return body;
+  }
+  // The prime tiles scope to EITHER a single month (◀ ▶ stepper) OR a custom date range —
+  // never both at once. customRange holds {from,to} while a range is active; selMonthKey is
+  // the month shown in month-mode (undefined = current), remembered so clearing a range
+  // returns to it. Only the top tiles rescope; the lower stats + charts stay live/current.
+  var customRange = null, selMonthKey;
   function buildMonthBar(){
-    var pm = D.primeMonth, el = $('month-bar'); if(!pm || !el) return;
-    el.innerHTML = ''
-      +'<button class="tt-mb-nav" id="mb-prev"'+(pm.prev?'':' disabled')+' aria-label="Previous month">◀</button>'
-      +'<span class="tt-mb-label">'+pm.label+'</span>'
-      +'<button class="tt-mb-nav" id="mb-next"'+(pm.next?'':' disabled')+' aria-label="Next month">▶</button>'
-      +(pm.isCurrent ? '<span class="tt-mb-hint">Showing this month</span>'
-                     : '<button class="tt-mb-reset" id="mb-now">Back to this month</button>');
-    var p=$('mb-prev'); if(p && pm.prev) p.addEventListener('click', function(){ setMonth(pm.prev); });
-    var nx=$('mb-next'); if(nx && pm.next) nx.addEventListener('click', function(){ setMonth(pm.next); });
+    var pm = D.primeMonth, el = $('month-bar'); if(!el) return;
+    var on = !!(customRange && customRange.from && customRange.to);
+    var h = '<div class="tt-mb-month'+(on?' off':'')+'">'
+      +'<button class="tt-mb-nav" id="mb-prev"'+((pm&&pm.prev)?'':' disabled')+' aria-label="Previous month">◀</button>'
+      +'<span class="tt-mb-label">'+(pm?pm.label:'')+'</span>'
+      +'<button class="tt-mb-nav" id="mb-next"'+((pm&&pm.next)?'':' disabled')+' aria-label="Next month">▶</button>'
+      +(on ? '<span class="tt-mb-hint">paused</span>'
+           : (pm&&pm.isCurrent ? '<span class="tt-mb-hint">Showing this month</span>'
+                               : '<button class="tt-mb-reset" id="mb-now">Back to this month</button>'))
+      +'</div>';
+    h += '<div class="tt-mb-custom'+(on?' on':'')+'">'
+      +'<span class="tt-mb-clabel">'+(on?'Showing custom range':'Custom range')+'</span>'
+      +'<input type="date" class="tt-mb-date" id="mb-from" aria-label="From date"'+(customRange&&customRange.from?' value="'+customRange.from+'"':'')+'>'
+      +'<span class="tt-mb-dash">–</span>'
+      +'<input type="date" class="tt-mb-date" id="mb-to" aria-label="To date"'+(customRange&&customRange.to?' value="'+customRange.to+'"':'')+'>'
+      +'<button class="tt-mb-apply" id="mb-apply">'+(on?'Update':'Apply')+'</button>'
+      +(on?'<button class="tt-mb-clear" id="mb-clear" aria-label="Clear custom range">✕</button>':'')
+      +'<span class="tt-mb-err" id="mb-err"></span>'
+      +'</div>';
+    if(on) h += '<div class="tt-mb-note">Sparkline and delta from previous months are only shown with the month picker.</div>';
+    el.innerHTML = h;
+    var p=$('mb-prev'); if(p && pm && pm.prev) p.addEventListener('click', function(){ setMonth(pm.prev); });
+    var nx=$('mb-next'); if(nx && pm && pm.next) nx.addEventListener('click', function(){ setMonth(pm.next); });
     var nw=$('mb-now'); if(nw) nw.addEventListener('click', function(){ setMonth(pm.current); });
+    var ap=$('mb-apply'); if(ap) ap.addEventListener('click', applyRange);
+    var cl=$('mb-clear'); if(cl) cl.addEventListener('click', function(){ setMonth(selMonthKey); });
+    // Keep From <= To by auto-adjusting rather than erroring: picking From past To drags To
+    // up to it (and vice-versa). Dispatch 'input' so the skinned face repaints; that won't
+    // re-fire these 'change' handlers, so there's no loop.
+    var fromEl=$('mb-from'), toEl=$('mb-to');
+    function fixOrder(which){
+      if(!fromEl || !toEl || !fromEl.value || !toEl.value || fromEl.value <= toEl.value) return;
+      var move = which==='from' ? toEl : fromEl, val = which==='from' ? fromEl.value : toEl.value;
+      move.value = val; move.dispatchEvent(new Event('input', { bubbles:true }));
+    }
+    if(fromEl) fromEl.addEventListener('change', function(){ fixOrder('from'); });
+    if(toEl) toEl.addEventListener('change', function(){ fixOrder('to'); });
   }
-  // recompute the primes for a different month from cached data (no refetch); the rest of D is untouched
+  function applyRange(){
+    var f=$('mb-from'), t=$('mb-to'), err=$('mb-err'); if(!f||!t) return;
+    var from=f.value, to=t.value;
+    if(!from || !to){ if(err) err.textContent='Pick both dates'; return; }
+    if(from>to) to=from;   // safety; the change handlers normally keep them ordered
+    if(err) err.textContent='';
+    setRange(from, to);
+  }
+  // recompute the primes from cached data (no refetch); the rest of D is untouched.
   function setMonth(key){
+    selMonthKey = key; customRange = null;
     var nd = computeD(rawData, key);
-    D.primes = nd.primes; D.primeMonth = nd.primeMonth;
+    D.primes = nd.primes; D.primeMonth = nd.primeMonth; D.primeRange = null;
+    buildPrimes(); buildMonthBar();
+  }
+  function setRange(from, to){
+    customRange = { from:from, to:to };
+    var nd = computeD(rawData, selMonthKey, customRange);
+    D.primes = nd.primes; D.primeMonth = nd.primeMonth; D.primeRange = nd.primeRange;
     buildPrimes(); buildMonthBar();
   }
   function buildStats(){
@@ -380,7 +476,7 @@ var root = document.getElementById('dash-root'); if(!root) return;
   // only JS-set colours; every CSS-token surface recolours on its own via the attribute).
   _themeRedraw = function(){
     try {
-      sparkColor = {terra:cssVar('--tt-chart-travel','#2563C9'),sky:cssVar('--tt-chart-car','#0EA5A5'),gold:cssVar('--tt-chart-gold','#D9961F'),olive:cssVar('--tt-chart-olive','#1EA86A')};
+      sparkColor = {terra:cssVar('--tt-chart-travel','#2563C9'),sky:cssVar('--tt-chart-car','#0EA5A5'),gold:cssVar('--tt-chart-gold','#D9961F'),olive:cssVar('--tt-chart-olive','#1EA86A'),ink:cssVar('--tt-chart-axis-2','#6B7689')};
       buildPrimes(); drawBookings(); drawRevenue();
     } catch (_) {}
   };
