@@ -1,0 +1,6 @@
+# Single-page app fallback for Cloudflare Pages: any path that doesn't match a
+# static asset is served index.html (200) so the History-API router can resolve it
+# on refresh / deep link. Real assets are matched first, so this only catches app
+# routes (/payments, /cars, ...). It cannot shadow /admin/* (the Worker) or
+# /cdn-cgi/* (Access) — those are intercepted at the edge before Pages runs.
+/*    /index.html    200

@@ -15,6 +15,7 @@ import { renderMoneyFlow } from '@/pages/moneyflow.js';
 import { setCurrentUser } from '@/app/session.js';
 import { initDatePickers } from '@/components/datepicker.js';
 import { toggleTheme, currentTheme } from '@/app/theme.js';
+import { keyFromPath, pathFromKey } from '@/app/router.js';
 
 export const SHELL_HTML = `<div class="tt">
   <div class="tt-top">
@@ -162,7 +163,9 @@ function placeholder(main, label){
     '<div class="tt-card"><div class="tt-empty">This screen is on the way.</div></div>';
 }
 
-function navigate(k){
+// Render a screen into #tt-main. Pure view swap — no history side-effects, so it's
+// safe to call both from user navigation and when replaying a browser back/forward.
+function show(k){
   current = k;
   buildSidebar();
   const main = document.getElementById('tt-main'); if (!main) return;
@@ -170,6 +173,17 @@ function navigate(k){
   const fn = SCREENS[k];
   if (fn) fn(main); else placeholder(main, labelOf(k));
   main.scrollTop = 0;
+}
+
+// User navigation: render the screen and push a history entry so the URL reflects it
+// (refresh and back/forward then work). Re-selecting the current screen re-renders but
+// replaces the entry instead of stacking a duplicate. All callers (sidebar clicks, the
+// dashboard tt-nav links) go through here, so every navigation updates the URL.
+function navigate(k){
+  const path = pathFromKey(k);
+  if (k === current) history.replaceState({ k }, '', path);
+  else history.pushState({ k }, '', path);
+  show(k);
 }
 
 function openMenu(){ const r = document.getElementById('dash-root'); if (r) r.classList.add('nav-open'); }
@@ -183,7 +197,14 @@ export function initApp(){
   // screens (e.g. dashboard action links) request navigation via a tt-nav event
   document.addEventListener('tt-nav', (e) => { const k = e.detail; if (k && NAV.some(g => g.items.some(it => it.k === k))) { navigate(k); closeMenu(); } });
   resolveAccount();   // prod: swap "Administrator" for the signed-in partner's first name
-  navigate('dashboard');
+  // Browser back/forward: replay the target screen without pushing a new entry.
+  window.addEventListener('popstate', () => { show(keyFromPath(location.pathname) || 'dashboard'); });
+  // Restore the screen from the URL on load (deep link / refresh); an unrecognised
+  // path falls back to the dashboard. replaceState normalises the bar (trailing
+  // slash, bad path) without adding a history entry.
+  const bootKey = keyFromPath(location.pathname) || 'dashboard';
+  history.replaceState({ k: bootKey }, '', pathFromKey(bootKey));
+  show(bootKey);
   // Cover native date inputs with a cross-browser skin, now and on every later render.
   initDatePickers(document.getElementById('tt-main'));
 }
