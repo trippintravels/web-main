@@ -9,7 +9,7 @@ import { keyFromPath, pathFromKey, ROUTE_KEYS } from '@/app/router.js';
 // copy: if the two drift, this list is what forces the slug to be added.
 const EXPECTED_KEYS = [
   'dashboard', 'enquiries', 'travel', 'carb', 'payments', 'travellers', 'cars',
-  'drivers', 'partners', 'expenses', 'settlements', 'moneyflow',
+  'drivers', 'partners', 'expenses', 'settlements', 'moneyflow', 'audit',
 ];
 
 describe('route map', () => {

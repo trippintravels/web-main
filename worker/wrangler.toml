@@ -13,6 +13,11 @@ routes = [
   { pattern = "admin.trippintravels.in/admin/*", zone_name = "trippintravels.in" }
 ]
 
+# Daily audit-log prune (see scheduled() in src/index.js): deletes audit_logs rows
+# older than 24 months. 03:00 UTC. Cron Triggers are free; this is the only use.
+[triggers]
+crons = ["0 3 * * *"]
+
 # Plain config — safe to commit. Secrets never live here; see README.
 [vars]
 # The Worker rejects any Origin not listed here. The localhost entries let you
@@ -21,6 +26,11 @@ routes = [
 ALLOWED_ORIGINS = "https://trippintravels.in,https://www.trippintravels.in,http://localhost:5173,http://localhost:4173"
 MAIL_TO = "hey@trippintravels.in"
 MAIL_FROM = "Trippin' Travels <hey@trippintravels.in>"
+# Audit-log actor for requests with no Cloudflare Access email (i.e. local dev
+# against the workers.dev subdomain, which isn't behind Access). In prod every
+# /admin/* request carries Cf-Access-Authenticated-User-Email, so this is unused.
+# Leave blank to log such actions with no actor; set an email to attribute them.
+DEV_ACTOR_EMAIL = ""
 
 # Per-IP rate limiting. Paste the namespace id from
 # Cloudflare → Storage & Databases → KV.

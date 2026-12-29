@@ -20,6 +20,7 @@ const KEY_TO_SLUG = {
   expenses:    'expenses',
   settlements: 'settlements',
   moneyflow:   'money-flow',
+  audit:       'audit-logs',   // reached from the account menu, not the sidebar
 };
 
 const SLUG_TO_KEY = Object.fromEntries(

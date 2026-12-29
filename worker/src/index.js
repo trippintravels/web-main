@@ -119,7 +119,7 @@ var CAR_JOIN = `SELECT cb.*, c.registration_no, m.make, m.model, d.name AS drive
   LEFT JOIN customers sc ON sc.id = cb.customer_id
   LEFT JOIN travel_bookings tb ON tb.id = cb.travel_booking_id
   LEFT JOIN customers pc ON pc.id = tb.customer_id`;
-async function createTravel(env, input) {
+async function createTravel(env, input, audit) {
   if (!input || !input.customer || !String(input.customer.name || "").trim())
     return json({ error: "missing_customer_name" }, 400);
   if (input.car_included && (!input.car || !input.car.car_id))
@@ -138,6 +138,11 @@ async function createTravel(env, input) {
       pick(input.car, CAR_COLS),
       { display_id: displayId, origin: "travel", travel_booking_id: travel.id }
     );
+  if (audit) audit.record({
+    action: "create", entity: "travel_booking", entity_id: travel.id, entity_label: travel.display_id,
+    summary: `Created travel booking ${travel.display_id}` + (input.customer && input.customer.name ? ` for ${String(input.customer.name).trim()}` : ""),
+    changes: { ...auditSnapshot(travel, ["display_id", "customer_id", ...TRAVEL_COLS]), _hotels: hotels.length, _car_booking: car_booking ? car_booking.display_id : null }
+  });
   return json({ data: { ...travel, hotels, car_booking } }, 201);
 }
 __name(createTravel, "createTravel");
@@ -160,8 +165,9 @@ async function listTravel(env) {
   ).all()).results });
 }
 __name(listTravel, "listTravel");
-async function updateTravel(env, id, input) {
+async function updateTravel(env, id, input, audit) {
   input = input || {};
+  const before = await env.DB.prepare("SELECT * FROM travel_bookings WHERE id = ?").bind(id).first();
   const data = pick(input, TRAVEL_COLS);
   if (input.customer !== void 0) data.customer_id = await resolveCustomer(env, input);
   const cols = Object.keys(data);
@@ -196,16 +202,30 @@ async function updateTravel(env, id, input) {
       await env.DB.prepare("DELETE FROM car_bookings WHERE travel_booking_id = ?").bind(id).run();
     }
   }
+  if (audit && before) {
+    const label = before.display_id;
+    const toggled = "cancelled" in data && before.cancelled !== data.cancelled;
+    const action = toggled ? Number(data.cancelled) ? "cancel" : "restore" : "update";
+    const changes = auditDiff(before, data, [...TRAVEL_COLS, "customer_id"]) || {};
+    if (Array.isArray(input.hotels)) changes._hotels_set = input.hotels.length;
+    const summary = action === "cancel" ? `Cancelled travel booking ${label}` + (data.cancel_reason ? ` \u2014 ${String(data.cancel_reason).trim()}` : "") : action === "restore" ? `Restored travel booking ${label}` : `Edited travel booking ${label}`;
+    audit.record({ action, entity: "travel_booking", entity_id: Number(id), entity_label: label, summary, changes: Object.keys(changes).length ? changes : null });
+  }
   return getTravel(env, id);
 }
 __name(updateTravel, "updateTravel");
-async function createCar(env, input) {
+async function createCar(env, input, audit) {
   if (!input || !input.car_id) return json({ error: "missing_car_id" }, 400);
   if (input.pricing_type && !["flat", "distance"].includes(input.pricing_type))
     return json({ error: "bad_pricing_type" }, 400);
   const customer_id = input.customer !== void 0 ? await resolveCustomer(env, input) : null;
   const displayId = await nextId(env, "car");
   const row = await insertRow(env, "car_bookings", { ...pick(input, CAR_COLS), customer_id }, { display_id: displayId, origin: "standalone" });
+  if (audit) audit.record({
+    action: "create", entity: "car_booking", entity_id: row.id, entity_label: row.display_id,
+    summary: `Created car booking ${row.display_id}`,
+    changes: auditSnapshot(row, ["display_id", "origin", "customer_id", ...CAR_COLS])
+  });
   return json({ data: row }, 201);
 }
 __name(createCar, "createCar");
@@ -223,26 +243,40 @@ async function listCars(env, url) {
   return json({ data: results });
 }
 __name(listCars, "listCars");
-async function updateCar(env, id, input) {
+async function updateCar(env, id, input, audit) {
   input = input || {};
+  const before = audit ? await env.DB.prepare("SELECT * FROM car_bookings WHERE id = ?").bind(id).first() : null;
   const data = pick(input, CAR_COLS);
   if (input.customer !== void 0) data.customer_id = await resolveCustomer(env, input);
   const cols = Object.keys(data);
   if (!cols.length) return json({ error: "empty_body", detail: "Nothing to update \u2014 no changes were provided." }, 400);
   const row = await env.DB.prepare(`UPDATE car_bookings SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ? RETURNING *`).bind(...cols.map((c) => data[c]), id).first();
-  return row ? json({ data: row }) : json({ error: "not_found" }, 404);
+  if (!row) return json({ error: "not_found" }, 404);
+  if (audit && before) {
+    const label = row.display_id || before.display_id;
+    const toggled = "cancelled" in data && before.cancelled !== data.cancelled;
+    const action = toggled ? Number(data.cancelled) ? "cancel" : "restore" : "update";
+    const summary = action === "cancel" ? `Cancelled car booking ${label}` + (data.cancel_reason ? ` \u2014 ${String(data.cancel_reason).trim()}` : "") : action === "restore" ? `Restored car booking ${label}` : `Edited car booking ${label}`;
+    audit.record({ action, entity: "car_booking", entity_id: row.id, entity_label: label, summary, changes: auditDiff(before, row, [...CAR_COLS, "customer_id"]) });
+  }
+  return json({ data: row });
 }
 __name(updateCar, "updateCar");
-async function createPayment(env, input) {
+async function createPayment(env, input, audit) {
   if (!input) return json({ error: "bad_body" }, 400);
   const t = input.travel_booking_id ?? null, cb = input.car_booking_id ?? null;
   if (!!t === !!cb) return json({ error: "exactly_one_booking_required" }, 400);
   if (input.amount == null) return json({ error: "missing_amount" }, 400);
   if (!input.received_on) return json({ error: "missing_received_on" }, 400);
+  let label = null;
   if (cb) {
-    const r = await env.DB.prepare("SELECT origin FROM car_bookings WHERE id = ?").bind(cb).first();
+    const r = await env.DB.prepare("SELECT origin, display_id FROM car_bookings WHERE id = ?").bind(cb).first();
     if (!r) return json({ error: "car_booking_not_found" }, 404);
     if (r.origin === "travel") return json({ error: "payments_not_allowed_on_travel_linked_car" }, 400);
+    label = r.display_id;
+  } else {
+    const r = await env.DB.prepare("SELECT display_id FROM travel_bookings WHERE id = ?").bind(t).first();
+    label = r ? r.display_id : null;
   }
   const row = await insertRow(env, "payments", {
     travel_booking_id: t,
@@ -250,6 +284,11 @@ async function createPayment(env, input) {
     amount: input.amount,
     received_on: input.received_on,
     note: input.note ?? null
+  });
+  if (audit) audit.record({
+    action: "payment.record", entity: "payment", entity_id: row.id, entity_label: label,
+    summary: `Recorded ${inr(row.amount)} against ${label || (t ? "travel booking #" + t : "car booking #" + cb)}` + (row.received_on ? ` (received ${row.received_on})` : ""),
+    changes: auditSnapshot(row, ["travel_booking_id", "car_booking_id", "amount", "received_on", "note"])
   });
   return json({ data: row }, 201);
 }
@@ -268,32 +307,39 @@ async function listPayments(env, url) {
   return json({ data: (await env.DB.prepare(sql).bind(...binds).all()).results });
 }
 __name(listPayments, "listPayments");
-async function deletePayment(env, id) {
-  const r = await env.DB.prepare("DELETE FROM payments WHERE id = ? RETURNING id").bind(id).first();
-  return r ? json({ ok: true }) : json({ error: "not_found" }, 404);
+async function deletePayment(env, id, audit) {
+  const r = await env.DB.prepare("DELETE FROM payments WHERE id = ? RETURNING *").bind(id).first();
+  if (!r) return json({ error: "not_found" }, 404);
+  if (audit) audit.record({
+    action: "payment.delete", entity: "payment", entity_id: r.id,
+    entity_label: r.travel_booking_id ? "travel #" + r.travel_booking_id : "car #" + r.car_booking_id,
+    summary: `Deleted payment of ${inr(r.amount)}` + (r.received_on ? ` received ${r.received_on}` : ""),
+    changes: auditSnapshot(r, ["travel_booking_id", "car_booking_id", "amount", "received_on", "note"])
+  });
+  return json({ ok: true });
 }
 __name(deletePayment, "deletePayment");
-async function handleBookings(request, env, url, res, id) {
+async function handleBookings(request, env, url, res, id, audit) {
   const method = request.method;
   try {
     if (res === "travel-bookings") {
       if (!id && method === "GET") return listTravel(env);
-      if (!id && method === "POST") return createTravel(env, await body(request));
+      if (!id && method === "POST") return createTravel(env, await body(request), audit);
       if (id && method === "GET") return getTravel(env, id);
-      if (id && (method === "PATCH" || method === "PUT")) return updateTravel(env, id, await body(request));
+      if (id && (method === "PATCH" || method === "PUT")) return updateTravel(env, id, await body(request), audit);
       return json({ error: "method_not_allowed" }, 405);
     }
     if (res === "car-bookings") {
       if (!id && method === "GET") return listCars(env, url);
-      if (!id && method === "POST") return createCar(env, await body(request));
+      if (!id && method === "POST") return createCar(env, await body(request), audit);
       if (id && method === "GET") return getCar(env, id);
-      if (id && (method === "PATCH" || method === "PUT")) return updateCar(env, id, await body(request));
+      if (id && (method === "PATCH" || method === "PUT")) return updateCar(env, id, await body(request), audit);
       return json({ error: "method_not_allowed" }, 405);
     }
     if (res === "payments") {
       if (!id && method === "GET") return listPayments(env, url);
-      if (!id && method === "POST") return createPayment(env, await body(request));
-      if (id && method === "DELETE") return deletePayment(env, id);
+      if (!id && method === "POST") return createPayment(env, await body(request), audit);
+      if (id && method === "DELETE") return deletePayment(env, id, audit);
       return json({ error: "method_not_allowed" }, 405);
     }
     return json({ error: "not_found" }, 404);
@@ -324,13 +370,19 @@ async function insertRow2(env, table, data) {
 }
 __name(insertRow2, "insertRow");
 var EXP_COLS = ["date", "amount", "reason", "category", "paid_by_user_id", "remarks"];
-async function createExpense(env, input) {
+async function createExpense(env, input, audit) {
   // paid_by_user_id is NOT required: NULL = paid straight from the category's pot
   // (no partner reimbursement). date/amount/category remain mandatory.
   for (const r of ["date", "amount", "category"])
     if (input == null || input[r] == null) return json2({ error: `missing_${r}` }, 400);
   try {
-    return json2({ data: await insertRow2(env, "expenses", pick2(input, EXP_COLS)) }, 201);
+    const row = await insertRow2(env, "expenses", pick2(input, EXP_COLS));
+    if (audit) audit.record({
+      action: "create", entity: "expense", entity_id: row.id, entity_label: `${inr(row.amount)} ${row.category}`,
+      summary: `Added ${inr(row.amount)} ${row.category === "car" ? "car" : "travel"} expense` + (row.reason ? ` (${row.reason})` : "") + (row.paid_by_user_id == null ? " paid from pot" : ""),
+      changes: auditSnapshot(row, EXP_COLS)
+    });
+    return json2({ data: row }, 201);
   } catch (e) {
     return json2({ error: "insert_failed", detail: String(e?.message || e) }, 400);
   }
@@ -359,20 +411,31 @@ async function listExpenses(env, url) {
   return json2({ data: (await env.DB.prepare(sql).bind(...b).all()).results });
 }
 __name(listExpenses, "listExpenses");
-async function updateExpense(env, id, input) {
+async function updateExpense(env, id, input, audit) {
   const data = pick2(input || {}, EXP_COLS);
   const cols = Object.keys(data);
   if (!cols.length) return json2({ error: "empty_body" }, 400);
+  const before = audit ? await env.DB.prepare("SELECT * FROM expenses WHERE id = ?").bind(id).first() : null;
   const row = await env.DB.prepare(`UPDATE expenses SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ? RETURNING *`).bind(...cols.map((c) => data[c]), id).first();
-  return row ? json2({ data: row }) : json2({ error: "not_found" }, 404);
+  if (!row) return json2({ error: "not_found" }, 404);
+  if (audit && before) audit.record({
+    action: "update", entity: "expense", entity_id: row.id, entity_label: `${inr(row.amount)} ${row.category}`,
+    summary: `Edited expense ${inr(row.amount)} ${row.category}`, changes: auditDiff(before, row, EXP_COLS)
+  });
+  return json2({ data: row });
 }
 __name(updateExpense, "updateExpense");
-async function deleteExpense(env, id) {
-  const r = await env.DB.prepare("DELETE FROM expenses WHERE id = ? RETURNING id").bind(id).first();
-  return r ? json2({ ok: true }) : json2({ error: "not_found" }, 404);
+async function deleteExpense(env, id, audit) {
+  const r = await env.DB.prepare("DELETE FROM expenses WHERE id = ? RETURNING *").bind(id).first();
+  if (!r) return json2({ error: "not_found" }, 404);
+  if (audit) audit.record({
+    action: "delete", entity: "expense", entity_id: r.id, entity_label: `${inr(r.amount)} ${r.category}`,
+    summary: `Deleted expense ${inr(r.amount)} ${r.category}`, changes: auditSnapshot(r, EXP_COLS)
+  });
+  return json2({ ok: true });
 }
 __name(deleteExpense, "deleteExpense");
-async function createSplitConfig(env, input) {
+async function createSplitConfig(env, input, audit) {
   if (!input || !input.stream || !input.effective_from) return json2({ error: "missing_stream_or_effective_from" }, 400);
   if (!["travel", "car"].includes(input.stream)) return json2({ error: "bad_stream" }, 400);
   const members = Array.isArray(input.members) ? input.members : [];
@@ -381,6 +444,11 @@ async function createSplitConfig(env, input) {
     const v = await env.DB.prepare("INSERT INTO split_config_versions (stream, effective_from, note) VALUES (?,?,?) RETURNING *").bind(input.stream, input.effective_from, input.note ?? null).first();
     for (const uid of members)
       await env.DB.prepare("INSERT INTO split_config_members (version_id, user_id) VALUES (?,?)").bind(v.id, uid).run();
+    if (audit) audit.record({
+      action: "create", entity: "split_config", entity_id: v.id, entity_label: `${input.stream} split`,
+      summary: `Changed ${input.stream} split (from ${input.effective_from}): ${members.length} partner${members.length === 1 ? "" : "s"}`,
+      changes: { stream: input.stream, effective_from: input.effective_from, members }
+    });
     return json2({ data: { ...v, members } }, 201);
   } catch (e) {
     return json2({ error: "create_failed", detail: String(e?.message || e) }, 400);
@@ -398,12 +466,17 @@ async function listSplitConfig(env, url) {
   return json2({ data: versions });
 }
 __name(listSplitConfig, "listSplitConfig");
-async function deleteSplitConfig(env, id) {
-  const r = await env.DB.prepare("DELETE FROM split_config_versions WHERE id = ? RETURNING id").bind(id).first();
-  return r ? json2({ ok: true }) : json2({ error: "not_found" }, 404);
+async function deleteSplitConfig(env, id, audit) {
+  const r = await env.DB.prepare("DELETE FROM split_config_versions WHERE id = ? RETURNING *").bind(id).first();
+  if (!r) return json2({ error: "not_found" }, 404);
+  if (audit) audit.record({
+    action: "delete", entity: "split_config", entity_id: r.id, entity_label: `${r.stream} split`,
+    summary: `Removed a ${r.stream} split version (effective ${r.effective_from})`, changes: auditSnapshot(r, ["stream", "effective_from", "note"])
+  });
+  return json2({ ok: true });
 }
 __name(deleteSplitConfig, "deleteSplitConfig");
-async function createSettlement(env, input) {
+async function createSettlement(env, input, audit) {
   if (!input || input.user_id == null || !input.period_month || input.amount_snapshot == null)
     return json2({ error: "missing_user_id_period_month_or_amount" }, 400);
   try {
@@ -417,6 +490,11 @@ async function createSettlement(env, input) {
       input.settled_by ?? null,
       input.note ?? null
     ).first();
+    if (audit) audit.record({
+      action: "settle", entity: "settlement", entity_id: row.id, entity_label: row.period_month,
+      summary: `Settled ${row.period_month} for partner #${row.user_id} \u2014 ${inr(row.amount_snapshot)}`,
+      changes: auditSnapshot(row, ["user_id", "period_month", "amount_snapshot", "note"])
+    });
     return json2({ data: row }, 201);
   } catch (e) {
     return json2({ error: "settle_failed", detail: String(e?.message || e) }, 400);
@@ -440,31 +518,36 @@ async function listSettlements(env, url) {
   return json2({ data: (await env.DB.prepare(sql).bind(...b).all()).results });
 }
 __name(listSettlements, "listSettlements");
-async function deleteSettlement(env, id) {
-  const r = await env.DB.prepare("DELETE FROM settlements WHERE id = ? RETURNING id").bind(id).first();
-  return r ? json2({ ok: true }) : json2({ error: "not_found" }, 404);
+async function deleteSettlement(env, id, audit) {
+  const r = await env.DB.prepare("DELETE FROM settlements WHERE id = ? RETURNING *").bind(id).first();
+  if (!r) return json2({ error: "not_found" }, 404);
+  if (audit) audit.record({
+    action: "unsettle", entity: "settlement", entity_id: r.id, entity_label: r.period_month,
+    summary: `Un-settled ${r.period_month} for partner #${r.user_id}`, changes: auditSnapshot(r, ["user_id", "period_month", "amount_snapshot"])
+  });
+  return json2({ ok: true });
 }
 __name(deleteSettlement, "deleteSettlement");
-async function handleFinance(request, env, url, res, id) {
+async function handleFinance(request, env, url, res, id, audit) {
   const method = request.method;
   try {
     if (res === "expenses") {
       if (!id && method === "GET") return listExpenses(env, url);
-      if (!id && method === "POST") return createExpense(env, await body2(request));
-      if (id && (method === "PATCH" || method === "PUT")) return updateExpense(env, id, await body2(request));
-      if (id && method === "DELETE") return deleteExpense(env, id);
+      if (!id && method === "POST") return createExpense(env, await body2(request), audit);
+      if (id && (method === "PATCH" || method === "PUT")) return updateExpense(env, id, await body2(request), audit);
+      if (id && method === "DELETE") return deleteExpense(env, id, audit);
       return json2({ error: "method_not_allowed" }, 405);
     }
     if (res === "split-config") {
       if (!id && method === "GET") return listSplitConfig(env, url);
-      if (!id && method === "POST") return createSplitConfig(env, await body2(request));
-      if (id && method === "DELETE") return deleteSplitConfig(env, id);
+      if (!id && method === "POST") return createSplitConfig(env, await body2(request), audit);
+      if (id && method === "DELETE") return deleteSplitConfig(env, id, audit);
       return json2({ error: "method_not_allowed" }, 405);
     }
     if (res === "settlements") {
       if (!id && method === "GET") return listSettlements(env, url);
-      if (!id && method === "POST") return createSettlement(env, await body2(request));
-      if (id && method === "DELETE") return deleteSettlement(env, id);
+      if (!id && method === "POST") return createSettlement(env, await body2(request), audit);
+      if (id && method === "DELETE") return deleteSettlement(env, id, audit);
       return json2({ error: "method_not_allowed" }, 405);
     }
     return json2({ error: "not_found" }, 404);
@@ -478,7 +561,7 @@ __name(handleFinance, "handleFinance");
 var json3 = /* @__PURE__ */ __name((obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } }), "json");
 var MAX_BYTES = 15 * 1024 * 1024;
 var safe = /* @__PURE__ */ __name((s) => (s || "file").replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80), "safe");
-async function handleFiles(request, env, url, res) {
+async function handleFiles(request, env, url, res, audit) {
   const method = request.method;
   if (!env.DOCS) return json3({ error: "r2_not_bound" }, 500);
   if (res === "upload" && method === "POST") {
@@ -490,6 +573,7 @@ async function handleFiles(request, env, url, res) {
     const key = `${folder}/${crypto.randomUUID()}-${name}`;
     const contentType = request.headers.get("content-type") || "application/octet-stream";
     await env.DOCS.put(key, request.body, { httpMetadata: { contentType } });
+    if (audit) audit.record({ action: "upload", entity: "file", entity_label: key, summary: `Uploaded a file to ${folder}/`, changes: { key, contentType, folder } });
     return json3({ key, contentType }, 201);
   }
   if (res === "file" && method === "GET") {
@@ -506,6 +590,7 @@ async function handleFiles(request, env, url, res) {
     const key = url.searchParams.get("key");
     if (!key) return json3({ error: "missing_key" }, 400);
     await env.DOCS.delete(key);
+    if (audit) audit.record({ action: "file.delete", entity: "file", entity_label: key, summary: `Deleted file ${key}` });
     return json3({ ok: true });
   }
   return json3({ error: "method_not_allowed" }, 405);
@@ -591,35 +676,53 @@ var getOne = /* @__PURE__ */ __name(async (env, d, id) => {
   const row = await env.DB.prepare(`SELECT * FROM ${d.table} WHERE id = ?`).bind(id).first();
   return row ? json4({ data: row }) : json4({ error: "not_found" }, 404);
 }, "getOne");
-var create = /* @__PURE__ */ __name(async (env, d, input) => {
+var create = /* @__PURE__ */ __name(async (env, d, input, audit, entity) => {
   const data = pick3(input, d.writable);
   for (const r of d.required) if (!data[r]) return json4({ error: `missing_${r}` }, 400);
   const cols = Object.keys(data);
   if (!cols.length) return json4({ error: "empty_body" }, 400);
   const sql = `INSERT INTO ${d.table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")}) RETURNING *`;
   try {
-    return json4({ data: await env.DB.prepare(sql).bind(...cols.map((c) => data[c])).first() }, 201);
+    const row = await env.DB.prepare(sql).bind(...cols.map((c) => data[c])).first();
+    if (audit && entity) {
+      const label = auditLabel(entity, row);
+      audit.record({ action: "create", entity, entity_id: row.id, entity_label: label, summary: `Added ${entity.replace(/_/g, " ")}${label ? " " + label : ""}`, changes: auditSnapshot(row, ["id", ...d.writable]) });
+    }
+    return json4({ data: row }, 201);
   } catch (e) {
     return json4({ error: "insert_failed", detail: String(e?.message || e) }, 400);
   }
 }, "create");
-var update = /* @__PURE__ */ __name(async (env, d, id, input) => {
+var update = /* @__PURE__ */ __name(async (env, d, id, input, audit, entity) => {
   const data = pick3(input, d.writable);
   const cols = Object.keys(data);
   if (!cols.length) return json4({ error: "empty_body" }, 400);
+  const before = audit && entity ? await env.DB.prepare(`SELECT * FROM ${d.table} WHERE id = ?`).bind(id).first() : null;
   const sql = `UPDATE ${d.table} SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ? RETURNING *`;
   try {
     const row = await env.DB.prepare(sql).bind(...cols.map((c) => data[c]), id).first();
-    return row ? json4({ data: row }) : json4({ error: "not_found" }, 404);
+    if (!row) return json4({ error: "not_found" }, 404);
+    if (audit && entity && before) {
+      const label = auditLabel(entity, row);
+      let summary = `Edited ${entity.replace(/_/g, " ")}${label ? " " + label : ""}`;
+      if (entity === "enquiry" && before.status !== row.status) summary = `Enquiry ${label}: ${before.status} \u2192 ${row.status}`;
+      audit.record({ action: "update", entity, entity_id: row.id, entity_label: label, summary, changes: auditDiff(before, row, d.writable) });
+    }
+    return json4({ data: row });
   } catch (e) {
     return json4({ error: "update_failed", detail: String(e?.message || e) }, 400);
   }
 }, "update");
-var softDelete = /* @__PURE__ */ __name(async (env, d, id) => {
-  const row = await env.DB.prepare(`UPDATE ${d.table} SET active = 0 WHERE id = ? RETURNING id`).bind(id).first();
-  return row ? json4({ ok: true }) : json4({ error: "not_found" }, 404);
+var softDelete = /* @__PURE__ */ __name(async (env, d, id, audit, entity) => {
+  const row = await env.DB.prepare(`UPDATE ${d.table} SET active = 0 WHERE id = ? RETURNING *`).bind(id).first();
+  if (!row) return json4({ error: "not_found" }, 404);
+  if (audit && entity) {
+    const label = auditLabel(entity, row);
+    audit.record({ action: "deactivate", entity, entity_id: row.id, entity_label: label, summary: `Deactivated ${entity.replace(/_/g, " ")}${label ? " " + label : ""}` });
+  }
+  return json4({ ok: true });
 }, "softDelete");
-var hardDelete = /* @__PURE__ */ __name(async (env, d, id) => {
+var hardDelete = /* @__PURE__ */ __name(async (env, d, id, audit, entity) => {
   const today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   for (const r of d.refs || []) {
     if (r.dateExpr) {
@@ -640,20 +743,131 @@ var hardDelete = /* @__PURE__ */ __name(async (env, d, id) => {
     }
   }
   try {
-    const row = await env.DB.prepare(`DELETE FROM ${d.table} WHERE id = ? RETURNING id`).bind(id).first();
-    return row ? json4({ ok: true }) : json4({ error: "not_found" }, 404);
+    const row = await env.DB.prepare(`DELETE FROM ${d.table} WHERE id = ? RETURNING *`).bind(id).first();
+    if (!row) return json4({ error: "not_found" }, 404);
+    if (audit && entity) {
+      const label = auditLabel(entity, row);
+      audit.record({ action: "delete", entity, entity_id: row.id, entity_label: label, summary: `Deleted ${entity.replace(/_/g, " ")}${label ? " " + label : ""}`, changes: auditSnapshot(row, ["id", ...d.writable]) });
+    }
+    return json4({ ok: true });
   } catch (e) {
     return json4({ error: "delete_failed", detail: String(e?.message || e) }, 400);
   }
 }, "hardDelete");
-async function handleAdmin(request, env, url) {
+// ---- audit log (application-side; see migrations/0011_audit_logs.sql) ----
+// The Worker is the single write chokepoint, so every mutation is logged here with
+// the real actor (Cloudflare Access email), a semantic action, and a field-level
+// diff. One audit row per user action. The INSERT is deferred to ctx.waitUntil(),
+// so it never adds latency; actor resolution costs ZERO reads (email stored raw,
+// the display name is LEFT JOINed at read time). Only an EDIT reads the old row.
+var ENTITY_OF = { cars: "car", drivers: "driver", users: "user", enquiries: "enquiry", customers: "customer" };
+var inr = /* @__PURE__ */ __name((n) => {
+  const v = Math.round(Number(n) || 0), s = String(Math.abs(v));
+  const grouped = s.length <= 3 ? s : s.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + s.slice(-3);
+  return (v < 0 ? "-" : "") + "\u20B9" + grouped;
+}, "inr");
+function auditLabel(entity, row) {
+  if (!row) return null;
+  switch (entity) {
+    case "car": return row.registration_no || "#" + row.id;
+    case "driver":
+    case "user": return row.name || "#" + row.id;
+    case "customer": return row.name || row.phone || "#" + row.id;
+    default: return row.display_id || (row.id != null ? "#" + row.id : null);
+  }
+}
+__name(auditLabel, "auditLabel");
+function auditSnapshot(row, cols) {
+  const o = {};
+  if (!row) return o;
+  for (const c of cols) if (row[c] !== void 0) o[c] = row[c];
+  return o;
+}
+__name(auditSnapshot, "auditSnapshot");
+function auditDiff(oldRow, newRow, cols) {
+  const changes = {};
+  for (const c of cols) {
+    const b = newRow ? newRow[c] : void 0;
+    if (b === void 0) continue;
+    const a = oldRow ? oldRow[c] : void 0;
+    if (String(a ?? "") !== String(b ?? "")) changes[c] = { from: a ?? null, to: b ?? null };
+  }
+  return Object.keys(changes).length ? changes : null;
+}
+__name(auditDiff, "auditDiff");
+function actorEmail(request, env) {
+  const email = (request.headers.get("Cf-Access-Authenticated-User-Email") || "").trim().toLowerCase() || (env.DEV_ACTOR_EMAIL || "").trim().toLowerCase();
+  return email || null;
+}
+__name(actorEmail, "actorEmail");
+function makeAudit(request, env, url) {
+  const email = actorEmail(request, env);
+  const meta = {
+    ip: request.headers.get("CF-Connecting-IP") || null,
+    country: request.cf && request.cf.country || null,
+    user_agent: (request.headers.get("User-Agent") || "").slice(0, 300) || null,
+    method: request.method,
+    path: url.pathname
+  };
+  const events = [];
+  return {
+    email,
+    record(ev) { if (ev && ev.action) events.push(ev); },
+    async flush() {
+      if (!events.length) return;
+      try {
+        await env.DB.batch(events.map((ev) => env.DB.prepare(
+          "INSERT INTO audit_logs (actor_email, action, entity, entity_id, entity_label, summary, changes_json, meta_json) VALUES (?,?,?,?,?,?,?,?)"
+        ).bind(
+          email, ev.action, ev.entity ?? null, ev.entity_id ?? null, ev.entity_label ?? null,
+          ev.summary ?? null, ev.changes ? JSON.stringify(ev.changes) : null, JSON.stringify(meta)
+        )));
+      } catch (e) {
+        console.error("[audit] flush failed:", e?.message || e);
+      }
+    }
+  };
+}
+__name(makeAudit, "makeAudit");
+async function listAudit(env, url) {
+  const p = url.searchParams;
+  const limit = Math.min(200, Math.max(1, Number(p.get("limit")) || 100));
+  const w = [], b = [];
+  const before = Number(p.get("before"));
+  if (before) { w.push("al.id < ?"); b.push(before); }
+  const action = p.get("action"); if (action) { w.push("al.action = ?"); b.push(action); }
+  const entity = p.get("entity"); if (entity) { w.push("al.entity = ?"); b.push(entity); }
+  const actor = p.get("actor"); if (actor) { w.push("al.actor_email = ?"); b.push(actor.trim().toLowerCase()); }
+  const from = p.get("from"); if (from) { w.push("al.created_at >= ?"); b.push(from + " 00:00:00"); }
+  const to = p.get("to"); if (to) { w.push("al.created_at <= ?"); b.push(to + " 23:59:59"); }
+  const q = (p.get("q") || "").trim();
+  if (q) {
+    w.push("(al.actor_email LIKE ? OR al.entity_label LIKE ? OR al.summary LIKE ? OR u.name LIKE ?)");
+    const like = "%" + q + "%"; b.push(like, like, like, like);
+  }
+  const where = w.length ? " WHERE " + w.join(" AND ") : "";
+  const sql = `SELECT al.*, u.name AS actor_name FROM audit_logs al LEFT JOIN users u ON lower(u.email) = al.actor_email${where} ORDER BY al.id DESC LIMIT ?`;
+  const rows = (await env.DB.prepare(sql).bind(...b, limit + 1).all()).results;
+  const hasMore = rows.length > limit;
+  const data = hasMore ? rows.slice(0, limit) : rows;
+  return json4({ data, next: hasMore ? data[data.length - 1].id : null });
+}
+__name(listAudit, "listAudit");
+async function handleAdmin(request, env, url, ctx) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
   if (!authed(request, env)) return json4({ error: "unauthorized" }, 401);
   const parts = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
   const method = request.method;
   const res = parts[1];
   const id = parts[2];
+  const audit = makeAudit(request, env, url);
+  const resp = await (async () => {
   try {
+    if (res === "audit-logs" && !id && method === "GET") return listAudit(env, url);
+    if (res === "audit" && id === "session" && method === "POST") {
+      audit.record({ action: "login", entity: "session", summary: "Signed in" });
+      return json4({ ok: true });
+    }
     if (res === "health" && method === "GET") {
       return json4({ ok: true, counts: await env.DB.prepare(
         "SELECT (SELECT COUNT(*) FROM car_models) AS car_models, (SELECT COUNT(*) FROM users) AS users"
@@ -669,13 +883,13 @@ async function handleAdmin(request, env, url) {
       return json4({ models: (await stmt.all()).results });
     }
     if (res === "travel-bookings" || res === "car-bookings" || res === "payments") {
-      return handleBookings(request, env, url, res, id);
+      return handleBookings(request, env, url, res, id, audit);
     }
     if (res === "expenses" || res === "split-config" || res === "settlements") {
-      return handleFinance(request, env, url, res, id);
+      return handleFinance(request, env, url, res, id, audit);
     }
     if (res === "upload" || res === "file") {
-      return handleFiles(request, env, url, res);
+      return handleFiles(request, env, url, res, audit);
     }
     if (res === "customers" && !id && method === "GET" && url.searchParams.get("phone")) {
       const ph = url.searchParams.get("phone");
@@ -684,17 +898,21 @@ async function handleAdmin(request, env, url) {
     }
     const d = RESOURCES[res];
     if (d) {
+      const entity = ENTITY_OF[res];
       if (!id && method === "GET") return list(env, d);
-      if (!id && method === "POST") return create(env, d, await body3(request) || {});
+      if (!id && method === "POST") return create(env, d, await body3(request) || {}, audit, entity);
       if (id && method === "GET") return getOne(env, d, id);
-      if (id && (method === "PATCH" || method === "PUT")) return update(env, d, id, await body3(request) || {});
-      if (id && method === "DELETE") return url.searchParams.get("hard") ? hardDelete(env, d, id) : softDelete(env, d, id);
+      if (id && (method === "PATCH" || method === "PUT")) return update(env, d, id, await body3(request) || {}, audit, entity);
+      if (id && method === "DELETE") return url.searchParams.get("hard") ? hardDelete(env, d, id, audit, entity) : softDelete(env, d, id, audit, entity);
       return json4({ error: "method_not_allowed" }, 405);
     }
     return json4({ error: "not_found", path: url.pathname }, 404);
   } catch (err) {
     return json4({ error: "server_error", detail: String(err?.message || err) }, 500);
   }
+  })();
+  if (ctx && ctx.waitUntil) ctx.waitUntil(audit.flush()); else await audit.flush();
+  return resp;
 }
 __name(handleAdmin, "handleAdmin");
 
@@ -704,10 +922,18 @@ var MAX_PER_WINDOW = 5;
 var MAX_BODY_BYTES = 8192;
 var FIELD_MAX = 2e3;
 var index_default = {
-  async fetch(request, env) {
+  async scheduled(event, env, ctx) {
+    // Daily audit-log prune (Cron Trigger in wrangler.toml): drop rows > 24 months old.
+    try {
+      await env.DB.prepare("DELETE FROM audit_logs WHERE created_at < datetime('now','-24 months')").run();
+    } catch (e) {
+      console.error("[audit] prune failed:", e?.message || e);
+    }
+  },
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) {
-      return handleAdmin(request, env, url);
+      return handleAdmin(request, env, url, ctx);
     }
     const origin = request.headers.get("Origin") || "";
     const allowed = parseOrigins(env.ALLOWED_ORIGINS);

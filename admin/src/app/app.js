@@ -1,6 +1,6 @@
 // App shell: persistent top bar + sidebar, client-side routing, mobile drawer.
 import { I, svg } from '@/components/icons.js';
-import { get } from '@/api/client.js';
+import { get, post } from '@/api/client.js';
 import { renderDashboard, redrawDashboardTheme } from '@/pages/dashboard.js';
 import { renderPartners } from '@/pages/partners.js';
 import { renderCars } from '@/pages/cars.js';
@@ -13,6 +13,7 @@ import { renderEnquiries } from '@/pages/enquiries.js';
 import { renderExpenses } from '@/pages/expenses.js';
 import { renderSettlements } from '@/pages/settlements.js';
 import { renderMoneyFlow } from '@/pages/moneyflow.js';
+import { renderAuditLogs } from '@/pages/auditlogs.js';
 import { setCurrentUser } from '@/app/session.js';
 import { initDatePickers } from '@/components/datepicker.js';
 import { toggleTheme, currentTheme } from '@/app/theme.js';
@@ -40,7 +41,7 @@ const NAV = [
   { sec:'Finance',        items:[{k:'expenses', ic:'expense', label:'Expenses'},{k:'settlements', ic:'settle', label:'Settlements'},{k:'moneyflow', ic:'rev', label:'How money flows'}] },
 ];
 
-const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, travellers: renderTravellers, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow };
+const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, travellers: renderTravellers, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow, audit: renderAuditLogs };
 let current = 'dashboard';
 
 // Sidebar collapse (desktop): a pinned toggle at the bottom shrinks the sidebar to a 64px
@@ -122,6 +123,7 @@ function buildAccount(){
     + '</button>'
     + '<div class="tt-acct-menu" id="tt-acct-menu" role="menu" hidden>'
     +   '<button type="button" class="tt-acct-item" id="tt-theme-item" role="menuitemcheckbox" aria-checked="' + (currentTheme() === 'dark' ? 'true' : 'false') + '">' + themeItemInner() + '</button>'
+    +   '<button type="button" class="tt-acct-item" id="tt-audit-item" role="menuitem">' + svg(I.audit) + '<span>Audit log</span></button>'
     +   '<div class="tt-acct-sep" role="separator"></div>'
     +   '<a class="tt-acct-item danger" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
     + '</div>';
@@ -132,6 +134,13 @@ function buildAccount(){
     const show = menu.hidden;
     menu.hidden = !show;
     btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+  });
+  const auditItem = document.getElementById('tt-audit-item');
+  if (auditItem) auditItem.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const m = document.getElementById('tt-acct-menu'); const b = document.getElementById('tt-acct-btn');
+    if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false');
+    navigate('audit');          // reached from the account menu, so it's not a sidebar key
   });
   const themeItem = document.getElementById('tt-theme-item');
   if (themeItem) themeItem.addEventListener('click', (e) => {
@@ -187,6 +196,18 @@ function navigate(k){
   show(k);
 }
 
+// Record a login in our own audit log, ONCE per browser tab-session: sessionStorage
+// survives a refresh (so an F5 is suppressed) but not a new tab / reopen / re-auth (so
+// those log again). The Worker attributes it to the Cloudflare Access email. Entirely
+// fire-and-forget — a failure never blocks the app.
+function pingSession(){
+  try {
+    if (sessionStorage.getItem('tt.sessionLogged') === '1') return;
+    sessionStorage.setItem('tt.sessionLogged', '1');
+  } catch (_) { /* no sessionStorage (private mode etc.) → just log it */ }
+  post('audit/session').catch(() => {});
+}
+
 function openMenu(){ const r = document.getElementById('dash-root'); if (r) r.classList.add('nav-open'); }
 function closeMenu(){ const r = document.getElementById('dash-root'); if (r) r.classList.remove('nav-open'); }
 
@@ -198,6 +219,7 @@ export function initApp(){
   // screens (e.g. dashboard action links) request navigation via a tt-nav event
   document.addEventListener('tt-nav', (e) => { const k = e.detail; if (k && NAV.some(g => g.items.some(it => it.k === k))) { navigate(k); closeMenu(); } });
   resolveAccount();   // prod: swap "Administrator" for the signed-in partner's first name
+  pingSession();      // record this sign-in in our own audit log (deduped per tab)
   // Browser back/forward: replay the target screen without pushing a new entry.
   window.addEventListener('popstate', () => { show(keyFromPath(location.pathname) || 'dashboard'); });
   // Restore the screen from the URL on load (deep link / refresh); an unrecognised
