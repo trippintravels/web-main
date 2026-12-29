@@ -125,7 +125,7 @@ function buildAccount(){
     +   '<button type="button" class="tt-acct-item" id="tt-theme-item" role="menuitemcheckbox" aria-checked="' + (currentTheme() === 'dark' ? 'true' : 'false') + '">' + themeItemInner() + '</button>'
     +   '<button type="button" class="tt-acct-item" id="tt-audit-item" role="menuitem">' + svg(I.audit) + '<span>Audit log</span></button>'
     +   '<div class="tt-acct-sep" role="separator"></div>'
-    +   '<a class="tt-acct-item danger" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
+    +   '<a class="tt-acct-item danger" id="tt-logout-item" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
     + '</div>';
   const btn = document.getElementById('tt-acct-btn');
   const menu = document.getElementById('tt-acct-menu');
@@ -134,6 +134,13 @@ function buildAccount(){
     const show = menu.hidden;
     menu.hidden = !show;
     btn.setAttribute('aria-expanded', show ? 'true' : 'false');
+  });
+  // On logout, clear the per-tab "already logged this session" flag so the NEXT sign-in
+  // in this same tab records a fresh login (otherwise sessionStorage survives the Access
+  // logout→login round-trip and the second login would be deduped away).
+  const logoutItem = document.getElementById('tt-logout-item');
+  if (logoutItem) logoutItem.addEventListener('click', () => {
+    try { sessionStorage.removeItem('tt.sessionLogged'); } catch (_) { /* ignore */ }
   });
   const auditItem = document.getElementById('tt-audit-item');
   if (auditItem) auditItem.addEventListener('click', (e) => {
