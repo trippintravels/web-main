@@ -83,6 +83,8 @@ export function carSections(d){
   return [
     { title: 'Booking', fields: [
       f('display_id', 'Booking ID', b.display_id, true),
+      f('customer_name', 'Passenger', b.customer_name, true),
+      f('customer_phone', 'Passenger phone', b.customer_phone, true),
       f('dates', 'Dates', fmtRange(b.start_date, b.end_date), true),
       f('duty_type', 'Duty type', b.duty_type, true),
       f('route', 'Route', b.route, true),
@@ -157,7 +159,7 @@ async function generate(kind, sections, chosen){
   const title = 'Booking Confirmation — ' + (b.display_id || '');
   const subtitle = kind === 'travel'
     ? [b.customer_name, fmtRange(b.start_date, b.end_date)].filter(Boolean).join('  ·  ')
-    : [b.route || b.duty_type, fmtRange(b.start_date, b.end_date)].filter(Boolean).join('  ·  ');
+    : [b.customer_name || b.route || b.duty_type, fmtRange(b.start_date, b.end_date)].filter(Boolean).join('  ·  ');
   const doc = await buildDoc({ title, subtitle, meta: ['Generated ' + longDate()], confidential: false, content: pdfContent(sections, chosen) });
   await downloadPdf(doc, 'TrippinTravels-' + (b.display_id || 'booking') + '.pdf');
 }

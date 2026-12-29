@@ -13,6 +13,7 @@ const KEY_TO_SLUG = {
   travel:      'travel-bookings',
   carb:        'car-bookings',
   payments:    'payments',
+  travellers:  'travellers',
   cars:        'cars',
   drivers:     'drivers',
   partners:    'partners',

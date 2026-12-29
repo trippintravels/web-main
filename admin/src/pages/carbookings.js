@@ -10,6 +10,7 @@ import { promptBookingPdf } from '@/pdf/bookingpdf.js';
 import { promptBookingExport } from '@/export/bookingexport.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
+import { wireCustomerLookup } from '@/lib/customerlookup.js';
 const SORT_KEYS = { date: c => [c.start_date || c.end_date || '', c.end_date || c.start_date || ''], amount: c => carAmount(c) };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -100,8 +101,16 @@ export function renderCarBookings(main){
 
     const title = (f.id ? (travel ? 'Trip details · ' + esc(f.display_id || '') : 'Edit car booking') : 'New car booking') +
         (travel ? ' <span class="tt-type travel">Travel ' + esc(f.display_id || '') + '</span>' : '');
+    const passenger = travel
+      ? '<div class="tt-custsec"><div class="tt-fgrid">' + fin('Passenger', 'customer_name', f.customer_name, { lock:true, hint:'(from the travel booking)' }) + '</div></div>'
+      : '<div class="tt-custsec"><div class="tt-fgrid">' +
+          fin('Passenger phone', 'customer_phone', f.customer_phone, { ph:'10-digit mobile', extra:'inputmode="numeric" data-phone' }) +
+          fin('Passenger name', 'customer_name', f.customer_name, { ph:'Name' }) +
+        '</div>' +
+        '<div class="tt-asub tt-custhint" id="cb-custhint"></div></div>';
     const body =
       (travel ? '<div class="tt-asub" style="margin-bottom:10px;">This booking belongs to a travel booking — core details are set there. You can fill trip-end figures and the driver here. It takes no customer payments.</div>' : '') +
+      passenger +
       '<div class="tt-fgrid">' +
         fsel('Car', 'car_id', carOptions(f.car_id, f), travel) +
         fsel('Driver', 'driver_id', driverOptions(f.driver_id, f)) +
@@ -162,6 +171,7 @@ export function renderCarBookings(main){
       (cancelled ? ' <span class="tt-badge done">Cancelled</span>' : '') +
       (cancelled && c.cancel_reason ? ' <span class="tt-cellsub" style="max-width:none;">Reason: ' + esc(c.cancel_reason) + '</span>' : '') + '</div>';
     const booking = dl([
+      ['Passenger', c.customer_name], ['Phone', c.customer_phone],
       ['Car', [c.make, c.model].filter(Boolean).join(' ') + (c.registration_no ? ' · ' + c.registration_no : '')],
       ['Type', travel ? 'Travel-linked (' + c.display_id + ')' : 'Standalone'],
       ['Driver', c.driver_name], ['Dates', fmtRange(c.start_date, c.end_date)],
@@ -209,7 +219,7 @@ export function renderCarBookings(main){
     const c = state.rows && state.rows.find(x => String(x.id) === String(d.id));
     if (!c) return formModal({ title: 'Booking', body: '<div class="tt-empty">This booking is no longer here.</div>', footer: '', wide: true });
     if (d.mode === 'cancel') return formModal({ title: 'Cancel booking' + (c.display_id ? ' · ' + esc(c.display_id) : ''), body: cancelStepBody(c), footer: cancelStepFooter(), wide: true });
-    const title = esc([c.make, c.model].filter(Boolean).join(' ') || 'Car booking') + (c.display_id ? ' · ' + esc(c.display_id) : '');
+    const title = esc(c.customer_name || [c.make, c.model].filter(Boolean).join(' ') || 'Car booking') + (c.display_id ? ' · ' + esc(c.display_id) : '');
     return formModal({ title, body: detailBody(c), footer: detailFooter(c), wide: true });
   }
   function openDetail(id){ state.form = null; state.cancelId = null; state.detail = { id, mode: 'detail' }; render(); }
@@ -236,7 +246,7 @@ export function renderCarBookings(main){
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No car bookings yet — create your first above.</div></div>';
     else h += filterBar() + '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
-      '<thead><tr><th>Car</th><th>Driver</th><th>Dates</th><th>Amount</th><th></th></tr></thead>' +
+      '<thead><tr><th>Passenger</th><th>Driver</th><th>Dates</th><th>Amount</th><th></th></tr></thead>' +
       '<tbody id="cb-list"></tbody></table></div></div>';
     main.innerHTML = h;
     wireChrome();
@@ -259,17 +269,17 @@ export function renderCarBookings(main){
       to:      '<label class="tt-field"><span>To date</span><input type="date" data-flt="to" value="' + esc(f.to) + '"></label>',
       status:  '<label class="tt-field"><span>Status</span><select data-flt="status"><option value="">All status</option>' + opt('active', 'Active', f.status) + opt('cancelled', 'Cancelled', f.status) + opt('pending', 'Amount pending', f.status) + '</select></label>',
       duty:    '<label class="tt-field"><span>Duty</span><select data-flt="duty">' + dutyOpts + '</select></label>',
-      q:       '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-flt="q" value="' + esc(f.q) + '" placeholder="ID, reg, driver, route, vendor…"></label>',
+      q:       '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-flt="q" value="' + esc(f.q) + '" placeholder="Passenger, ID, reg, driver…"></label>',
       car:     '<label class="tt-field"><span>Car</span><select data-flt="car">' + carOpts + '</select></label>',
       driver:  '<label class="tt-field"><span>Driver</span><select data-flt="driver">' + drvOpts + '</select></label>',
       pricing: '<label class="tt-field"><span>Pricing</span><select data-flt="pricing"><option value="">All pricing</option>' + opt('flat', 'Flat', f.pricing) + opt('distance', 'Distance', f.pricing) + '</select></label>',
       origin:  '<label class="tt-field"><span>Type</span><select data-flt="origin"><option value="">All types</option>' + opt('standalone', 'Standalone', f.origin) + opt('travel', 'Travel-linked', f.origin) + '</select></label>',
     };
-    const hiddenActive = ['q', 'car', 'driver', 'pricing', 'origin'].filter(k => f[k]).length;
+    const hiddenActive = ['car', 'driver', 'pricing', 'origin'].filter(k => f[k]).length;
     const anyActive = Object.values(f).some(Boolean);
-    // one wrapping line: always date range + status + duty; the rest flow in when expanded
-    let items = sortField(SORT_OPTS, state.sort) + ctrl.from + ctrl.to + ctrl.status + ctrl.duty;
-    if (state.expanded) items += ctrl.q + ctrl.car + ctrl.driver + ctrl.pricing + ctrl.origin;
+    // search is always visible (leftmost, before Sort by); so are date range + status + duty; the rest flow in when expanded
+    let items = ctrl.q + sortField(SORT_OPTS, state.sort) + ctrl.from + ctrl.to + ctrl.status + ctrl.duty;
+    if (state.expanded) items += ctrl.car + ctrl.driver + ctrl.pricing + ctrl.origin;
     items += '<button class="tt-abtn soft tt-fmorebtn" id="cb-expand">' + (state.expanded ? 'Fewer filters' : 'More filters' + (hiddenActive ? ' (' + hiddenActive + ')' : '')) + '</button>';
     items += '<button class="tt-abtn soft tt-fmorebtn" id="cb-clear"' + (anyActive ? '' : ' disabled') + '>Reset filters</button>';
     return '<div class="tt-cbfilters">' +
@@ -278,7 +288,7 @@ export function renderCarBookings(main){
   }
   function matches(c){
     const f = state.filters;
-    if (f.q){ const hay = [c.display_id, c.registration_no, c.make, c.model, c.driver_name, c.route, c.vendor_name, c.remarks, c.cancel_reason].filter(Boolean).join(' ').toLowerCase();
+    if (f.q){ const hay = [c.display_id, c.customer_name, c.customer_phone, c.registration_no, c.make, c.model, c.driver_name, c.route, c.vendor_name, c.remarks, c.cancel_reason].filter(Boolean).join(' ').toLowerCase();
       if (!hay.includes(f.q.toLowerCase())) return false; }
     if (f.car && String(c.car_id) !== f.car) return false;
     if (f.driver){ if (f.driver === 'none'){ if (c.driver_id != null) return false; } else if (String(c.driver_id) !== f.driver) return false; }
@@ -310,10 +320,12 @@ export function renderCarBookings(main){
     if (!travel) actBtns += cancelled
       ? ' <button class="tt-abtn soft" data-restore="' + c.id + '">Restore</button>'
       : ' <button class="tt-abtn danger" data-cancel="' + c.id + '">Cancel</button>';
-    const sub = [c.registration_no, trip, (cancelled && c.cancel_reason ? 'Reason: ' + c.cancel_reason : '')].filter(Boolean).join(' · ');
+    const carLabelStr = [c.make, c.model].filter(Boolean).join(' ') + (c.registration_no ? ' · ' + c.registration_no : '');
+    const sub = [carLabelStr, trip, (cancelled && c.cancel_reason ? 'Reason: ' + c.cancel_reason : '')].filter(Boolean).join(' · ');
+    const who = c.customer_name ? esc(c.customer_name) : '<span class="tt-sub">' + (travel ? 'Traveller' : 'Add passenger') + '</span>';
     const row = '<tr data-rowopen="' + c.id + '" class="tt-row-click' + (cancelled ? ' tt-row-off' : '') + '">' +
         '<td>' +
-          '<div class="tt-who">' + esc([c.make, c.model].filter(Boolean).join(' ') || 'Car booking') +
+          '<div class="tt-who">' + who +
             ' <span class="tt-type ' + (travel ? 'travel' : 'car') + '">' + (travel ? 'Travel ' + esc(c.display_id) : esc(c.display_id)) + '</span>' +
             (cancelled ? ' <span class="tt-badge done">Cancelled</span>' : '') + '</div>' +
           (sub ? '<div class="tt-cellsub" title="' + esc(sub) + '">' + esc(sub) + '</div>' : '') +
@@ -409,6 +421,7 @@ export function renderCarBookings(main){
     wireDatePair('start_date', 'end_date');
     wirePickers();
     wirePhoneInputs(main);
+    wireCustomerLookup(main, { phoneSel: '.tt-fm [data-f="customer_phone"]', nameSel: '.tt-fm [data-f="customer_name"]', hintSel: '#cb-custhint' });
     // filters: text filters live-update (keeps focus), selects/dates on change
     main.querySelectorAll('[data-flt]').forEach(el => {
       const ev = (el.tagName === 'SELECT' || el.type === 'date') ? 'change' : 'input';
@@ -475,6 +488,7 @@ export function renderCarBookings(main){
     if (!travel && !f.car_id) { err.textContent = 'Pick a car.'; return; }
     if (!travel && f.start_date && f.end_date && f.end_date < f.start_date) { err.textContent = 'End date can’t be before the start date.'; return; }
     if (!travel) { const vc = (f.vendor_contact || '').trim(); if (vc && !DIGITS10.test(vc)) { err.textContent = 'Vendor contact must be a 10-digit number.'; return; } }
+    if (!travel) { const cp = (f.customer_phone || '').trim(); if (cp && !DIGITS10.test(cp)) { err.textContent = 'Passenger phone must be a 10-digit number.'; return; } }
     const flat = (f.pricing_type || 'flat') !== 'distance';
     if (!travel) {
       if (flat && num(f.flat_fare) == null) { err.textContent = 'Enter the flat fare.'; return; }
@@ -504,6 +518,9 @@ export function renderCarBookings(main){
         distance_km: flat ? null : num(f.distance_km),
         toll: num(f.toll) || 0, driver_cost: num(f.driver_cost) || 0,
         remarks: (f.remarks || '').trim() || null,
+        // passenger → the customer registry (phone-keyed upsert in the Worker)
+        customer: { name: (f.customer_name || '').trim() || null, phone: (f.customer_phone || '').trim() || null },
+        customer_id: f.customer_id != null ? f.customer_id : null,
       };
     }
     const id = f.id, btn = main.querySelector('#cb-save');

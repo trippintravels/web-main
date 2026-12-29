@@ -8,7 +8,7 @@ import { keyFromPath, pathFromKey, ROUTE_KEYS } from '@/app/router.js';
 // The screens app.js registers in SCREENS. Kept here on purpose as an independent
 // copy: if the two drift, this list is what forces the slug to be added.
 const EXPECTED_KEYS = [
-  'dashboard', 'enquiries', 'travel', 'carb', 'payments', 'cars',
+  'dashboard', 'enquiries', 'travel', 'carb', 'payments', 'travellers', 'cars',
   'drivers', 'partners', 'expenses', 'settlements', 'moneyflow',
 ];
 

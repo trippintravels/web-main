@@ -11,6 +11,7 @@ import { promptBookingPdf } from '@/pdf/bookingpdf.js';
 import { promptBookingExport } from '@/export/bookingexport.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
+import { wireCustomerLookup } from '@/lib/customerlookup.js';
 const SORT_KEYS = { date: b => [b.start_date || b.end_date || '', b.end_date || b.start_date || ''], amount: b => b.booking_amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -135,9 +136,14 @@ export function renderTravelBookings(main){
       (fig.hasCar ? item('Car net', 'tb-cnet', mv(fig.carNet), 'pot') : '') + '</div>';
     const title = (f.id ? 'Edit travel booking' + (f.display_id ? ' · ' + esc(f.display_id) : '') : 'New travel booking');
     const body =
+      '<div class="tt-custsec">' +
+        '<div class="tt-fgrid">' +
+          fin('Customer phone', 'customer_phone', f.customer_phone, { ph:'10-digit mobile', extra:'inputmode="numeric" data-phone' }) +
+          fin('Customer name', 'customer_name', f.customer_name, { ph:'Traveller' }) +
+        '</div>' +
+        '<div class="tt-asub tt-custhint" id="tb-custhint"></div>' +
+      '</div>' +
       '<div class="tt-fgrid">' +
-        fin('Customer name', 'customer_name', f.customer_name, { ph:'Traveller' }) +
-        fin('Customer phone', 'customer_phone', f.customer_phone, { ph:'10-digit mobile', extra:'inputmode="numeric" data-phone' }) +
         fin('Start date', 'start_date', f.start_date, { type:'date' }) +
         fin('End date', 'end_date', f.end_date, { type:'date' }) +
         fin('Pax', 'pax', f.pax, { type:'number' }) +
@@ -187,13 +193,14 @@ export function renderTravelBookings(main){
       from:   '<label class="tt-field"><span>From date</span><input type="date" data-flt="from" value="' + esc(f.from) + '"></label>',
       to:     '<label class="tt-field"><span>To date</span><input type="date" data-flt="to" value="' + esc(f.to) + '"></label>',
       status: '<label class="tt-field"><span>Status</span><select data-flt="status"><option value="">All status</option>' + opt('active','Active',f.status) + opt('paid','Paid',f.status) + opt('pending','Pending',f.status) + opt('cancelled','Cancelled',f.status) + '</select></label>',
-      q:      '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-flt="q" value="' + esc(f.q) + '" placeholder="T#, customer, phone, itinerary, vendor…"></label>',
+      q:      '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-flt="q" value="' + esc(f.q) + '" placeholder="Customer, T#, phone, itinerary…"></label>',
       car:    '<label class="tt-field"><span>Fleet car</span><select data-flt="car">' + carOpts + '</select></label>',
     };
-    const hiddenActive = ['q', 'car'].filter(k => f[k]).length;
+    const hiddenActive = ['car'].filter(k => f[k]).length;
     const anyActive = Object.values(f).some(Boolean);
-    let items = sortField(SORT_OPTS, state.sort) + ctrl.from + ctrl.to + ctrl.status;
-    if (state.expanded) items += ctrl.q + ctrl.car;
+    // search is always visible (leftmost, before Sort by); the fleet-car filter flows in when expanded
+    let items = ctrl.q + sortField(SORT_OPTS, state.sort) + ctrl.from + ctrl.to + ctrl.status;
+    if (state.expanded) items += ctrl.car;
     items += '<button class="tt-abtn soft tt-fmorebtn" id="tb-expand">' + (state.expanded ? 'Fewer filters' : 'More filters' + (hiddenActive ? ' (' + hiddenActive + ')' : '')) + '</button>';
     items += '<button class="tt-abtn soft tt-fmorebtn" id="tb-clear"' + (anyActive ? '' : ' disabled') + '>Reset filters</button>';
     return '<div class="tt-cbfilters"><div class="tt-fhdr">Filters <span class="tt-asub" id="tb-count"></span></div><div class="tt-fbar">' + items + '</div></div>';
@@ -491,6 +498,7 @@ export function renderTravelBookings(main){
     const pt = q('[data-cf="pricing_type"]'); if (pt) pt.addEventListener('change', () => { syncForm(); state.form.car.pricing_type = pt.value; render(); });
     main.querySelectorAll('.tt-fm [data-f], .tt-fm [data-cf]').forEach(i => i.addEventListener('input', updatePreview));
     wireDatePair('f'); wireCarDates(); wirePickers(); wirePhoneInputs(main);
+    wireCustomerLookup(main, { phoneSel: '.tt-fm [data-f="customer_phone"]', nameSel: '.tt-fm [data-f="customer_name"]', hintSel: '#tb-custhint' });
     // filters
     main.querySelectorAll('[data-flt]').forEach(el => {
       const ev = (el.tagName === 'SELECT' || el.type === 'date') ? 'change' : 'input';
@@ -534,7 +542,7 @@ export function renderTravelBookings(main){
       const carType = c ? 'own'
         : ((num(b.car_cost) || b.ext_driver || b.ext_car_no || b.ext_contact) ? 'external' : 'none');
       state.form = {
-        id: b.id, display_id: b.display_id,
+        id: b.id, display_id: b.display_id, customer_id: b.customer_id ?? null,
         customer_name: b.customer_name || '', customer_phone: b.customer_phone || '',
         start_date: b.start_date || '', end_date: b.end_date || '', pax: b.pax ?? '',
         itinerary: b.itinerary || '', addons: b.addons || '', exclusions: b.exclusions || '',
@@ -595,8 +603,8 @@ export function renderTravelBookings(main){
       const ec = (f.ext_contact || '').trim();
       if (ec && !DIGITS10.test(ec)) { err.textContent = 'Car contact must be a 10-digit number.'; return; }
     }
+    const customer = { name: f.customer_name.trim(), phone: (f.customer_phone || '').trim() || null };
     const travel = {
-      customer_name: f.customer_name.trim(), customer_phone: (f.customer_phone || '').trim() || null,
       start_date: f.start_date || null, end_date: f.end_date || null, pax: num(f.pax),
       itinerary: (f.itinerary || '').trim() || null, addons: (f.addons || '').trim() || null, exclusions: (f.exclusions || '').trim() || null,
       booking_amount: num(f.booking_amount), cost_except_car: num(f.cost_except_car) || 0, car_cost: carCost, commission: num(f.commission) || 0,
@@ -619,11 +627,11 @@ export function renderTravelBookings(main){
     // nested car travels in the body; the worker reconciles the linked fleet car row
     // (update / create / delete) from car_included — so any car-type switch is handled.
     if (f.id){
-      const payload = Object.assign({}, travel, { hotels });
+      const payload = Object.assign({}, travel, { hotels, customer, customer_id: f.customer_id ?? null });
       if (carType === 'own') payload.car = carPayload(f.car, carCost);
       patch('travel-bookings/' + f.id, payload).then(() => afterSave(f.id)).catch(fail);
     } else {
-      const body = Object.assign({}, travel, { hotels });
+      const body = Object.assign({}, travel, { hotels, customer, customer_id: f.customer_id ?? null });
       if (carType === 'own') body.car = carPayload(f.car, carCost);
       const adv = num(f.advance);
       post('travel-bookings', body)

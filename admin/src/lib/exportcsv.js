@@ -93,6 +93,8 @@ export function carColumns(){
     { title: 'Booking', cols: [
       col('display_id', 'Booking ID', r => r.display_id),
       col('origin', 'Type', r => r.origin === 'travel' ? 'Travel-linked' : 'Standalone'),
+      col('customer_name', 'Passenger', r => r.customer_name),
+      col('customer_phone', 'Passenger phone', r => r.customer_phone),
       col('status', 'Status', (r, h) => r.cancelled ? 'Cancelled' : (carAmount(r) == null ? 'Amount pending' : (h.pending(r) <= 0 ? 'Paid' : 'Due'))),
       col('start_date', 'Start date', r => r.start_date),
       col('end_date', 'End date', r => r.end_date),

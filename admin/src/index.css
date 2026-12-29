@@ -534,6 +534,12 @@ html.tt-fm-lock, html.tt-fm-lock body{overflow:hidden;}
 #dash-root .tt-fm-x:hover{background:var(--tt-cream-2); color:var(--tt-ink);}
 #dash-root .tt-fm-bd{padding:18px; overflow-y:auto; flex:1 1 auto; -webkit-overflow-scrolling:touch;}
 #dash-root .tt-fm-bd .tt-fgrid{margin-top:0;}
+/* the customer/passenger block that leads a booking form: fields hug the top, a
+   registry hint sits just below (collapsing to nothing when empty), and the whole
+   block keeps one consistent gap to the next section — same on both booking drawers. */
+#dash-root .tt-custsec{margin-bottom:14px;}
+#dash-root .tt-custhint{margin-top:7px;}
+#dash-root .tt-custhint:empty{display:none; margin:0;}
 #dash-root .tt-fm-ft{display:flex; align-items:center; justify-content:flex-end; gap:10px; padding:14px 18px; border-top:1px solid var(--tt-line); flex:0 0 auto; background:var(--tt-paper);}
 #dash-root .tt-fm-ft .tt-ferr{margin:0 auto 0 0; text-align:left;}
 #dash-root .tt-fm-lead{font-size:13px; color:var(--tt-ink-2); line-height:1.5; margin:0 0 14px;}

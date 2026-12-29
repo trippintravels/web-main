@@ -8,6 +8,7 @@ import { renderDrivers } from '@/pages/drivers.js';
 import { renderCarBookings } from '@/pages/carbookings.js';
 import { renderTravelBookings } from '@/pages/travelbookings.js';
 import { renderPayments } from '@/pages/payments.js';
+import { renderTravellers } from '@/pages/travellers.js';
 import { renderEnquiries } from '@/pages/enquiries.js';
 import { renderExpenses } from '@/pages/expenses.js';
 import { renderSettlements } from '@/pages/settlements.js';
@@ -34,12 +35,12 @@ export const SHELL_HTML = `<div class="tt">
 
 const NAV = [
   { sec:'Overview',       items:[{k:'dashboard', ic:'dash', label:'Dashboard'}] },
-  { sec:'Operations',     items:[{k:'enquiries', ic:'enquiry', label:'Enquiries'},{k:'travel', ic:'travel', label:'Travel bookings'},{k:'carb', ic:'car', label:'Car bookings'},{k:'payments', ic:'pay', label:'Payments'}] },
+  { sec:'Operations',     items:[{k:'enquiries', ic:'enquiry', label:'Enquiries'},{k:'travel', ic:'travel', label:'Travel bookings'},{k:'carb', ic:'car', label:'Car bookings'},{k:'payments', ic:'pay', label:'Payments'},{k:'travellers', ic:'traveller', label:'Travellers'}] },
   { sec:'Fleet & people', items:[{k:'cars', ic:'fleet', label:'Cars'},{k:'drivers', ic:'driver', label:'Drivers'},{k:'partners', ic:'partners', label:'Partners'}] },
   { sec:'Finance',        items:[{k:'expenses', ic:'expense', label:'Expenses'},{k:'settlements', ic:'settle', label:'Settlements'},{k:'moneyflow', ic:'rev', label:'How money flows'}] },
 ];
 
-const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow };
+const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, travellers: renderTravellers, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow };
 let current = 'dashboard';
 
 // Sidebar collapse (desktop): a pinned toggle at the bottom shrinks the sidebar to a 64px

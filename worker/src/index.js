@@ -28,6 +28,43 @@ async function insertRow(env, table, data, extra = {}) {
   return env.DB.prepare(sql).bind(...cols.map((c) => m[c])).first();
 }
 __name(insertRow, "insertRow");
+// Resolve a customer_id from a booking write. The caller may send `customer_id`
+// (the booking's current link, a hint) and/or `customer: {name, phone}`. Phone is the
+// registry key: a known phone links to (and refreshes the name on) its existing row;
+// an unknown phone updates the current row in place if there is one, else creates one.
+// With no phone we update the current row's name, else create a name-only row. Returns
+// the id, or null when nothing identifies a customer. If `customer` is absent entirely,
+// the booking's existing link is left untouched.
+async function resolveCustomer(env, input) {
+  const cur = input && input.customer_id != null && input.customer_id !== "" ? Number(input.customer_id) : null;
+  if (!input || input.customer === void 0 || input.customer === null) return cur;
+  const c = input.customer || {};
+  const name = (c.name == null ? "" : String(c.name)).trim() || null;
+  const phone = (c.phone == null ? "" : String(c.phone)).trim() || null;
+  if (phone) {
+    const existing = await env.DB.prepare("SELECT id FROM customers WHERE phone = ?").bind(phone).first();
+    if (existing) {
+      if (name) await env.DB.prepare("UPDATE customers SET name = ? WHERE id = ?").bind(name, existing.id).run();
+      return existing.id;
+    }
+    if (cur) {
+      await env.DB.prepare("UPDATE customers SET name = ?, phone = ? WHERE id = ?").bind(name, phone, cur).run();
+      return cur;
+    }
+    const row = await env.DB.prepare("INSERT INTO customers (name, phone) VALUES (?, ?) RETURNING id").bind(name, phone).first();
+    return row.id;
+  }
+  if (cur) {
+    if (name) await env.DB.prepare("UPDATE customers SET name = ? WHERE id = ?").bind(name, cur).run();
+    return cur;
+  }
+  if (name) {
+    const row = await env.DB.prepare("INSERT INTO customers (name) VALUES (?) RETURNING id").bind(name).first();
+    return row.id;
+  }
+  return null;
+}
+__name(resolveCustomer, "resolveCustomer");
 var TRAVEL_COLS = [
   "start_date",
   "end_date",
@@ -35,8 +72,6 @@ var TRAVEL_COLS = [
   "itinerary",
   "addons",
   "exclusions",
-  "customer_name",
-  "customer_phone",
   "booking_amount",
   "cost_except_car",
   "car_cost",
@@ -74,17 +109,24 @@ var CAR_COLS = [
   "cancelled_at",
   "cancel_reason"
 ];
-var CAR_JOIN = `SELECT cb.*, c.registration_no, m.make, m.model, d.name AS driver_name
+var CAR_JOIN = `SELECT cb.*, c.registration_no, m.make, m.model, d.name AS driver_name,
+    COALESCE(sc.name, pc.name) AS customer_name,
+    COALESCE(sc.phone, pc.phone) AS customer_phone
   FROM car_bookings cb
   LEFT JOIN cars c ON c.id = cb.car_id
   LEFT JOIN car_models m ON m.id = c.model_id
-  LEFT JOIN drivers d ON d.id = cb.driver_id`;
+  LEFT JOIN drivers d ON d.id = cb.driver_id
+  LEFT JOIN customers sc ON sc.id = cb.customer_id
+  LEFT JOIN travel_bookings tb ON tb.id = cb.travel_booking_id
+  LEFT JOIN customers pc ON pc.id = tb.customer_id`;
 async function createTravel(env, input) {
-  if (!input || !input.customer_name) return json({ error: "missing_customer_name" }, 400);
+  if (!input || !input.customer || !String(input.customer.name || "").trim())
+    return json({ error: "missing_customer_name" }, 400);
   if (input.car_included && (!input.car || !input.car.car_id))
     return json({ error: "car_included_requires_car.car_id" }, 400);
+  const customer_id = await resolveCustomer(env, input);
   const displayId = await nextId(env, "travel");
-  const travel = await insertRow(env, "travel_bookings", pick(input, TRAVEL_COLS), { display_id: displayId });
+  const travel = await insertRow(env, "travel_bookings", { ...pick(input, TRAVEL_COLS), customer_id }, { display_id: displayId });
   const hotels = Array.isArray(input.hotels) ? input.hotels : [];
   for (const h of hotels)
     await env.DB.prepare("INSERT INTO travel_booking_hotels (travel_booking_id, hotel_name, location, contact) VALUES (?,?,?,?)").bind(travel.id, h.hotel_name ?? null, h.location ?? null, h.contact ?? null).run();
@@ -100,7 +142,10 @@ async function createTravel(env, input) {
 }
 __name(createTravel, "createTravel");
 async function getTravel(env, id) {
-  const t = await env.DB.prepare("SELECT * FROM travel_bookings WHERE id = ?").bind(id).first();
+  const t = await env.DB.prepare(
+    `SELECT t.*, cu.name AS customer_name, cu.phone AS customer_phone
+     FROM travel_bookings t LEFT JOIN customers cu ON cu.id = t.customer_id WHERE t.id = ?`
+  ).bind(id).first();
   if (!t) return json({ error: "not_found" }, 404);
   const hotels = (await env.DB.prepare("SELECT * FROM travel_booking_hotels WHERE travel_booking_id = ?").bind(id).all()).results;
   const car_booking = await env.DB.prepare("SELECT * FROM car_bookings WHERE travel_booking_id = ?").bind(id).first();
@@ -109,12 +154,16 @@ async function getTravel(env, id) {
 }
 __name(getTravel, "getTravel");
 async function listTravel(env) {
-  return json({ data: (await env.DB.prepare("SELECT * FROM travel_bookings ORDER BY id DESC").all()).results });
+  return json({ data: (await env.DB.prepare(
+    `SELECT t.*, cu.name AS customer_name, cu.phone AS customer_phone
+     FROM travel_bookings t LEFT JOIN customers cu ON cu.id = t.customer_id ORDER BY t.id DESC`
+  ).all()).results });
 }
 __name(listTravel, "listTravel");
 async function updateTravel(env, id, input) {
   input = input || {};
   const data = pick(input, TRAVEL_COLS);
+  if (input.customer !== void 0) data.customer_id = await resolveCustomer(env, input);
   const cols = Object.keys(data);
   if (cols.length) {
     const ok = await env.DB.prepare(`UPDATE travel_bookings SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ? RETURNING id`).bind(...cols.map((c) => data[c]), id).first();
@@ -154,8 +203,9 @@ async function createCar(env, input) {
   if (!input || !input.car_id) return json({ error: "missing_car_id" }, 400);
   if (input.pricing_type && !["flat", "distance"].includes(input.pricing_type))
     return json({ error: "bad_pricing_type" }, 400);
+  const customer_id = input.customer !== void 0 ? await resolveCustomer(env, input) : null;
   const displayId = await nextId(env, "car");
-  const row = await insertRow(env, "car_bookings", pick(input, CAR_COLS), { display_id: displayId, origin: "standalone" });
+  const row = await insertRow(env, "car_bookings", { ...pick(input, CAR_COLS), customer_id }, { display_id: displayId, origin: "standalone" });
   return json({ data: row }, 201);
 }
 __name(createCar, "createCar");
@@ -174,7 +224,9 @@ async function listCars(env, url) {
 }
 __name(listCars, "listCars");
 async function updateCar(env, id, input) {
-  const data = pick(input || {}, CAR_COLS);
+  input = input || {};
+  const data = pick(input, CAR_COLS);
+  if (input.customer !== void 0) data.customer_id = await resolveCustomer(env, input);
   const cols = Object.keys(data);
   if (!cols.length) return json({ error: "empty_body", detail: "Nothing to update \u2014 no changes were provided." }, 400);
   const row = await env.DB.prepare(`UPDATE car_bookings SET ${cols.map((c) => `${c} = ?`).join(", ")} WHERE id = ? RETURNING *`).bind(...cols.map((c) => data[c]), id).first();
@@ -524,6 +576,14 @@ var RESOURCES = {
     writable: ["status", "note"],
     required: [],
     listSql: `SELECT * FROM enquiries ORDER BY id DESC`
+  },
+  customers: {
+    // the shared customer registry (phone-keyed). Bookings resolve/link customers via
+    // resolveCustomer on write; this generic CRUD backs the ?phone= lookup + admin edits.
+    table: "customers",
+    writable: ["name", "phone", "active"],
+    required: [],
+    listSql: `SELECT * FROM customers ORDER BY id DESC`
   }
 };
 var list = /* @__PURE__ */ __name(async (env, d) => json4({ data: (await env.DB.prepare(d.listSql).all()).results }), "list");
@@ -616,6 +676,11 @@ async function handleAdmin(request, env, url) {
     }
     if (res === "upload" || res === "file") {
       return handleFiles(request, env, url, res);
+    }
+    if (res === "customers" && !id && method === "GET" && url.searchParams.get("phone")) {
+      const ph = url.searchParams.get("phone");
+      const row = await env.DB.prepare("SELECT * FROM customers WHERE phone = ?").bind(ph).first();
+      return json4({ data: row || null });
     }
     const d = RESOURCES[res];
     if (d) {

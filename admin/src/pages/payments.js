@@ -40,7 +40,7 @@ export function renderPayments(main){
     return grossT(b) - paidT(b.id);
   }
   const bookingLabel = (type, b) => b.display_id + ' · ' + (type === 'car'
-    ? (b.route || b.duty_type || 'Car') + (b.registration_no ? ' · ' + b.registration_no : '')
+    ? (b.customer_name || (b.route || b.duty_type || 'Car') + (b.registration_no ? ' · ' + b.registration_no : ''))
     : (b.customer_name || 'Traveller'));
 
   // ---------- form ----------
@@ -135,7 +135,7 @@ export function renderPayments(main){
       const pend = amt == null ? null : amt - paid;
       bookingDl = dl([
         ['Booking', b.display_id],
-        [isTravel ? 'Customer' : 'Trip', isTravel ? b.customer_name : ((b.route || b.duty_type || '') + (b.registration_no ? ' · ' + b.registration_no : ''))],
+        [isTravel ? 'Customer' : 'Passenger', isTravel ? b.customer_name : (b.customer_name || ((b.route || b.duty_type || '') + (b.registration_no ? ' · ' + b.registration_no : '')))],
         ['Booking amount', amt == null ? 'Pending' : money(amt)],
         ['Paid so far', money(paid)],
         ['Pending', pend == null ? 'Pending' : money(pend <= 0 ? 0 : pend)],
