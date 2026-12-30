@@ -1,9 +1,20 @@
-const TOKEN = import.meta.env?.VITE_ADMIN_TOKEN;
+// In prod the admin is served behind Cloudflare Access: same-origin /admin/* fetches
+// carry the Access cookie and the Worker authenticates via the VERIFIED Access JWT, so no
+// Authorization header is sent — and the dev token isn't in the prod build. Locally there
+// is no Access, so we attach the dev bearer token when VITE_ADMIN_TOKEN is set. Read at
+// call time (not a module-level const) so Vite inlines the value in the build AND tests
+// can stub it; a prod build with no token simply omits the header.
+function authHeaders(extra) {
+  const h = Object.assign({}, extra);
+  const token = import.meta.env?.VITE_ADMIN_TOKEN;
+  if (token) h.Authorization = 'Bearer ' + token;
+  return h;
+}
 
 async function call(path, { method = 'GET', body } = {}) {
   const res = await fetch(`/admin/${path}`, {
     method,
-    headers: { 'content-type': 'application/json', Authorization: `Bearer ${TOKEN}` },
+    headers: authHeaders({ 'content-type': 'application/json' }),
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => null);
@@ -22,10 +33,7 @@ export async function upload(folder, name, file) {
     '/admin/upload?folder=' + encodeURIComponent(folder) + '&name=' + encodeURIComponent(name),
     {
       method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + import.meta.env.VITE_ADMIN_TOKEN,
-        'Content-Type': file.type || 'application/octet-stream',
-      },
+      headers: authHeaders({ 'Content-Type': file.type || 'application/octet-stream' }),
       body: file,
     }
   );
@@ -40,7 +48,7 @@ export function fileUrl(key) {
 
 export async function fetchBlobUrl(key) {
   const res = await fetch(fileUrl(key), {
-    headers: { 'Authorization': 'Bearer ' + import.meta.env.VITE_ADMIN_TOKEN },
+    headers: authHeaders(),
   });
   if (!res.ok) throw new Error('Could not open file');
   return URL.createObjectURL(await res.blob());
@@ -49,7 +57,7 @@ export async function fetchBlobUrl(key) {
 export async function deleteFile(key) {
   const res = await fetch(fileUrl(key), {
     method: 'DELETE',
-    headers: { 'Authorization': 'Bearer ' + import.meta.env.VITE_ADMIN_TOKEN },
+    headers: authHeaders(),
   });
   if (!res.ok) throw new Error('Could not delete file');
   return true;

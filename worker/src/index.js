@@ -599,7 +599,91 @@ __name(handleFiles, "handleFiles");
 
 // src/admin.js
 var json4 = /* @__PURE__ */ __name((obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "content-type": "application/json" } }), "json");
-var authed = /* @__PURE__ */ __name((req, env) => env.ADMIN_DEV_TOKEN && (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "") === env.ADMIN_DEV_TOKEN, "authed");
+// --- Cloudflare Access JWT verification ------------------------------------
+// Prod /admin/* requests reach this Worker through Access on the custom domain, which
+// sets a signed RS256 JWT in the Cf-Access-Jwt-Assertion header. We verify it against
+// the team's JWKS and check iss + aud, then trust its `email` claim as the actor. This
+// is the REAL auth and the trustworthy source of the audit actor (the old code trusted
+// the raw Cf-Access-Authenticated-User-Email header, which a client can forge on the
+// open workers.dev subdomain). The bearer token survives ONLY as a local-dev path — see
+// `authorize`. JWKS is cached per isolate (Access rotates signing keys; refetch hourly).
+var _jwks = { keys: null, at: 0 };
+var JWKS_TTL = 36e5;
+async function accessJwks(env) {
+  const now = Date.now();
+  if (_jwks.keys && now - _jwks.at < JWKS_TTL) return _jwks.keys;
+  const res = await fetch(`https://${env.ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`);
+  if (!res.ok) throw new Error("jwks " + res.status);
+  const data = await res.json();
+  _jwks = { keys: data.keys || [], at: now };
+  return _jwks.keys;
+}
+__name(accessJwks, "accessJwks");
+function b64urlToBytes(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/");
+  while (s.length % 4) s += "=";
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+__name(b64urlToBytes, "b64urlToBytes");
+// Returns the verified lower-cased email, or null if the token is absent/invalid or
+// Access isn't configured (ACCESS_AUD / ACCESS_TEAM_DOMAIN unset). Checks claims first
+// (cheap: iss, aud, exp/nbf with 60s skew), then the RS256 signature via Web Crypto.
+async function verifyAccessJwt(request, env) {
+  const token = request.headers.get("Cf-Access-Jwt-Assertion");
+  if (!token || !env.ACCESS_AUD || !env.ACCESS_TEAM_DOMAIN) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+  let header, payload;
+  try {
+    header = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[0])));
+    payload = JSON.parse(new TextDecoder().decode(b64urlToBytes(parts[1])));
+  } catch {
+    return null;
+  }
+  if (payload.iss !== `https://${env.ACCESS_TEAM_DOMAIN}`) return null;
+  const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!aud.includes(env.ACCESS_AUD)) return null;
+  const now = Math.floor(Date.now() / 1e3);
+  if (typeof payload.exp === "number" && now > payload.exp + 60) return null;
+  if (typeof payload.nbf === "number" && now < payload.nbf - 60) return null;
+  let keys;
+  try {
+    keys = await accessJwks(env);
+  } catch {
+    return null;
+  }
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) return null;
+  let ok = false;
+  try {
+    const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    const signed = new TextEncoder().encode(parts[0] + "." + parts[1]);
+    ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64urlToBytes(parts[2]), signed);
+  } catch {
+    return null;
+  }
+  if (!ok) return null;
+  const email = (payload.email || "").trim().toLowerCase();
+  return email || null;
+}
+__name(verifyAccessJwt, "verifyAccessJwt");
+// Authenticate an /admin/* request → { ok, email, via }. Prod: a verified Access JWT
+// (via "access", actor = its email). Dev: the bearer token (via "token", actor =
+// DEV_ACTOR_EMAIL), kept ONLY for local dev against workers.dev — the token is a wrangler
+// secret, no longer shipped in the client bundle. PHASE 1 accepts EITHER so a JWT bug
+// can't lock prod out; PHASE 2 drops the bundle token, leaving prod effectively JWT-only.
+async function authorize(request, env) {
+  const email = await verifyAccessJwt(request, env);
+  if (email) return { ok: true, email, via: "access" };
+  if (env.ADMIN_DEV_TOKEN && (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "") === env.ADMIN_DEV_TOKEN) {
+    return { ok: true, email: (env.DEV_ACTOR_EMAIL || "").trim().toLowerCase() || null, via: "token" };
+  }
+  return { ok: false, email: null, via: null };
+}
+__name(authorize, "authorize");
 var body3 = /* @__PURE__ */ __name(async (req) => {
   try {
     return await req.json();
@@ -795,19 +879,19 @@ function auditDiff(oldRow, newRow, cols) {
   return Object.keys(changes).length ? changes : null;
 }
 __name(auditDiff, "auditDiff");
-function actorEmail(request, env) {
-  const email = (request.headers.get("Cf-Access-Authenticated-User-Email") || "").trim().toLowerCase() || (env.DEV_ACTOR_EMAIL || "").trim().toLowerCase();
-  return email || null;
-}
-__name(actorEmail, "actorEmail");
-function makeAudit(request, env, url) {
-  const email = actorEmail(request, env);
+// The actor is taken from `auth` (the verified Access-JWT email, or the dev-token's
+// DEV_ACTOR_EMAIL) — never from the raw, spoofable Cf-Access-Authenticated-User-Email
+// header. `via` ("access" | "token") is recorded in meta so prod (access) is tellable
+// from local dev (token) in the log.
+function makeAudit(request, env, url, auth) {
+  const email = auth && auth.email || null;
   const meta = {
     ip: request.headers.get("CF-Connecting-IP") || null,
     country: request.cf && request.cf.country || null,
     user_agent: (request.headers.get("User-Agent") || "").slice(0, 300) || null,
     method: request.method,
-    path: url.pathname
+    path: url.pathname,
+    via: auth && auth.via || null
   };
   const events = [];
   return {
@@ -855,12 +939,13 @@ async function listAudit(env, url) {
 __name(listAudit, "listAudit");
 async function handleAdmin(request, env, url, ctx) {
   if (request.method === "OPTIONS") return new Response(null, { status: 204 });
-  if (!authed(request, env)) return json4({ error: "unauthorized" }, 401);
+  const auth = await authorize(request, env);
+  if (!auth.ok) return json4({ error: "unauthorized" }, 401);
   const parts = url.pathname.replace(/\/+$/, "").split("/").filter(Boolean);
   const method = request.method;
   const res = parts[1];
   const id = parts[2];
-  const audit = makeAudit(request, env, url);
+  const audit = makeAudit(request, env, url, auth);
   const resp = await (async () => {
   try {
     if (res === "audit-logs" && !id && method === "GET") return listAudit(env, url);

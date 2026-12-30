@@ -29,9 +29,11 @@ jobs:
           cache: npm
           cache-dependency-path: admin/package-lock.json
       - run: npm ci
+      # No VITE_ADMIN_TOKEN: prod authenticates via the Cloudflare Access JWT (the Worker
+      # verifies it), so the dev bearer token is deliberately NOT baked into the prod bundle.
+      # The token survives only as a local-dev secret in admin/.env.local. (The now-unused
+      # VITE_ADMIN_TOKEN GitHub Actions secret can be deleted.)
       - run: npm run build
-        env:
-          VITE_ADMIN_TOKEN: ${{ secrets.VITE_ADMIN_TOKEN }}
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:

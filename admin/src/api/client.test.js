@@ -2,10 +2,13 @@
 // are fetch glue, so fetch is stubbed to lock the contract: path + method + JSON body
 // + bearer header out, parsed JSON back, and a thrown Error carrying { status, data }
 // on a non-2xx response.
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { del, fileUrl, get, post } from '@/api/client.js';
 
-afterEach(() => { vi.unstubAllGlobals(); });
+// Default to the local-dev case (a token is present → bearer header sent). The prod/JWT
+// case (no token → no header) is asserted explicitly below.
+beforeEach(() => { vi.stubEnv('VITE_ADMIN_TOKEN', 'test-token'); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 const okFetch = (payload, status = 200) =>
   vi.fn(async () => ({ ok: true, status, json: async () => payload }));
@@ -25,7 +28,24 @@ describe('request helpers', () => {
     const [url, opts] = fetchMock.mock.calls[0];
     expect(url).toBe('/admin/cars');
     expect(opts.method).toBe('GET');
-    expect(opts.headers.Authorization).toMatch(/^Bearer /);
+    expect(opts.headers.Authorization).toBe('Bearer test-token');
+  });
+
+  test('a dev bearer token is sent when VITE_ADMIN_TOKEN is set', async () => {
+    const fetchMock = okFetch({ data: [] });
+    vi.stubGlobal('fetch', fetchMock);
+    await get('cars');
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer test-token');
+  });
+
+  test('NO Authorization header in prod (no token → rely on the Access cookie/JWT)', async () => {
+    vi.stubEnv('VITE_ADMIN_TOKEN', '');
+    const fetchMock = okFetch({ data: [] });
+    vi.stubGlobal('fetch', fetchMock);
+    await get('cars');
+    const { headers } = fetchMock.mock.calls[0][1];
+    expect('Authorization' in headers).toBe(false);
+    expect(headers['content-type']).toBe('application/json');
   });
 
   test('post sends method POST with a JSON-serialised body', async () => {

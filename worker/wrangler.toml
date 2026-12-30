@@ -32,6 +32,15 @@ MAIL_FROM = "Trippin' Travels <hey@trippintravels.in>"
 # Leave blank to log such actions with no actor; set an email to attribute them.
 DEV_ACTOR_EMAIL = ""
 
+# Cloudflare Access (Zero Trust) — verifying the signed Access JWT on /admin/*.
+# ACCESS_TEAM_DOMAIN is the team's Access domain (the JWT issuer); ACCESS_AUD is the
+# admin application's Audience (AUD) tag. Both are PUBLIC identifiers — safe to commit.
+# Find the AUD at: Cloudflare → Zero Trust → Access → Applications → (admin app) →
+# Overview → "Application Audience (AUD) Tag". Until ACCESS_AUD is set to the real tag,
+# JWT verification is skipped and the dev-token path carries auth (safe, Phase 1).
+ACCESS_TEAM_DOMAIN = "little-smoke-954f.cloudflareaccess.com"
+ACCESS_AUD = "74949c3fabd32d6b116e0dc58c2299e43009e7ddaee66944b4c28f544506e229"
+
 # Per-IP rate limiting. Paste the namespace id from
 # Cloudflare → Storage & Databases → KV.
 [[kv_namespaces]]
