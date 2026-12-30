@@ -622,3 +622,32 @@ html[data-theme="dark"] #dash-root select.mf-inp{
 #dash-root .au-from{color:var(--tt-bad); text-decoration:line-through; opacity:.85;}
 #dash-root .au-to{color:var(--tt-olive-ink); font-weight:650;}
 #dash-root .au-arrow{color:var(--tt-muted); margin:0 2px;}
+
+/* WhatsApp reach-out — an icon-only action button in list rows (left of PDF/Update), a
+   labelled ghost button in drawer footers, and the Android app chooser bottom-sheet. */
+#dash-root .tt-abtn.tt-wa-btn{display:inline-flex; align-items:center; justify-content:center; padding:6px 9px; color:var(--tt-wa); vertical-align:middle;}
+#dash-root .tt-wa-btn .tt-wa-ic{width:15px; height:15px; display:block;}  /* icon-only row button: a touch smaller inside its box */
+#dash-root .tt-abtn.tt-wa-btn:hover{border-color:var(--tt-wa); color:var(--tt-wa); background:var(--tt-wa-tint); filter:none;}
+#dash-root .tt-btn.ghost .tt-wa-ic{color:var(--tt-wa);}   /* keep the glyph green; label stays ink */
+#dash-root .tt-abtn.tt-wa-btn:disabled{cursor:default;}
+#dash-root .tt-btn.ghost:disabled .tt-wa-ic{color:var(--tt-faint);}  /* grey the glyph when disabled (no phone) */
+#dash-root .tt-phcell{display:inline-flex; align-items:center; gap:8px;}  /* travellers: phone + icon */
+
+/* Android-only bottom-sheet asking which WhatsApp app to open (mounted inside #dash-root so
+   the design tokens cascade — they're scoped to #dash-root, not available on <body>). */
+#dash-root .tt-wa-ov{position:fixed; inset:0; z-index:1200; background:rgba(12,18,30,.44);
+  display:flex; align-items:flex-end; justify-content:center; opacity:0; transition:opacity .16s ease;}
+#dash-root .tt-wa-ov.open{opacity:1;}
+#dash-root .tt-wa-sheet{width:100%; max-width:460px; background:var(--tt-paper); color:var(--tt-ink);
+  border-radius:16px 16px 0 0; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); box-shadow:var(--tt-sh-lift);
+  transform:translateY(12px); transition:transform .18s ease;}
+#dash-root .tt-wa-ov.open .tt-wa-sheet{transform:translateY(0);}
+#dash-root .tt-wa-sheet-h{font-size:12.5px; font-weight:650; color:var(--tt-muted); padding:8px 10px 10px;}
+#dash-root .tt-wa-opt{display:flex; align-items:center; gap:12px; width:100%; text-align:left; font-family:inherit;
+  font-size:15px; font-weight:600; color:var(--tt-ink); background:transparent; border:0; border-radius:11px;
+  padding:14px 12px; cursor:pointer;}
+#dash-root .tt-wa-opt:hover, #dash-root .tt-wa-opt:active{background:var(--tt-row-hover);}
+#dash-root .tt-wa-opt .tt-wa-ic{width:24px; height:24px; color:var(--tt-wa); flex:none;}
+#dash-root .tt-wa-cancel{display:block; width:100%; margin-top:6px; font-family:inherit; font-size:14px; font-weight:650;
+  color:var(--tt-muted); background:transparent; border:0; border-radius:11px; padding:13px; cursor:pointer;}
+#dash-root .tt-wa-cancel:hover{background:var(--tt-row-hover);}

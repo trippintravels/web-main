@@ -11,12 +11,25 @@ import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows } from '@/components/sortui.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
+import { launchWhatsApp, canWhatsApp } from '@/components/whatsapp.js';
+import { travellerTemplate } from '@/lib/whatsapp.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const DIGITS10 = /^\d{10}$/;
 const money = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 const num = (v) => { if (v == null || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const fmtRange = (a, b) => [a, b].filter(Boolean).map(s => formatHouse(s) || s).join(' → ') || 'Dates TBD';
+// WhatsApp reach-out for a registry traveller.
+function waOpen(c){
+  launchWhatsApp({
+    phone: c.phone,
+    text: travellerTemplate(c),
+    audit: { entity: 'customer', entity_id: c.id, entity_label: c.name || null, to: c.name || '' }
+  });
+}
+// Always shown; DISABLED (greyed) when the traveller has no phone — identical affordance everywhere.
+const waIconBtn = (id, ok) => '<button class="tt-abtn soft tt-wa-btn" data-wa="' + id + '"' + (ok ? '' : ' disabled') +
+  ' title="' + (ok ? 'Message on WhatsApp' : 'No phone number to message on WhatsApp') + '" aria-label="Message on WhatsApp">' + svg(I.whatsapp, 'tt-wa-ic') + '</button>';
 // car amount mirrors dashlib/carbookings (flat, or base + km·rate; null = pending)
 function carAmount(c){
   if (c.pricing_type === 'distance') return (c.distance_km == null || c.distance_km === '') ? null : (num(c.base_fare) || 0) + num(c.distance_km) * (num(c.per_km_rate) || 0);
@@ -74,7 +87,7 @@ export function renderTravellers(main){
     const added = c.created_at ? (formatHouse(c.created_at.slice(0, 10)) || c.created_at.slice(0, 10)) : '';
     return '<tr data-rowopen="' + c.id + '" class="tt-row-click">' +
         '<td><div class="tt-who">' + (c.name ? esc(c.name) : '<span class="tt-sub">Unnamed</span>') + '</div></td>' +
-        '<td>' + (c.phone ? esc(c.phone) : '<span class="tt-sub">—</span>') + '</td>' +
+        '<td><div class="tt-phcell">' + (c.phone ? esc(c.phone) : '<span class="tt-sub">—</span>') + ' ' + waIconBtn(c.id, canWhatsApp(c.phone)) + '</div></td>' +
         '<td>' + (c._revenue ? money(c._revenue) : '<span class="tt-sub">—</span>') + '</td>' +
         '<td><div>' + bkMain + '</div>' + (bkSub ? '<div class="tt-cellsub">' + esc(bkSub) + '</div>' : '') + '</td>' +
         '<td class="tt-tdates">' + (added ? esc(added) : '—') + '</td>' +
@@ -123,7 +136,8 @@ export function renderTravellers(main){
     const c = state.rows.find(x => String(x.id) === String(d.id));
     if (!c) return formModal({ title: 'Traveller', body: '<div class="tt-empty">This traveller is no longer here.</div>', footer: '' });
     const title = esc(c.name || 'Traveller') + (c.phone ? ' · ' + esc(c.phone) : '');
-    return formModal({ title, body: detailBody(c), footer: '<button type="button" class="tt-btn prim" id="tvd-close">Close</button>' });
+    const waBtn = '<button type="button" class="tt-btn ghost" id="tvd-wa"' + (canWhatsApp(c.phone) ? '' : ' disabled title="No phone number to message on WhatsApp"') + '>' + svg(I.whatsapp, 'tt-wa-ic') + ' WhatsApp</button>';
+    return formModal({ title, body: detailBody(c), footer: waBtn + '<button type="button" class="tt-btn prim" id="tvd-close">Close</button>' });
   }
   function openDetail(id){ state.detail = { id }; state.form = null; render(); }
 
@@ -204,7 +218,10 @@ export function renderTravellers(main){
     wireSort(main, state.sort, renderList);
     const add = main.querySelector('#tv-add');
     if (add) add.addEventListener('click', () => { state.form = { name:'', phone:'' }; state.detail = null; render(); });
-    if (state.detail){ const cl = main.querySelector('#tvd-close'); if (cl) cl.addEventListener('click', () => { state.detail = null; render(); }); }
+    if (state.detail){
+      const cl = main.querySelector('#tvd-close'); if (cl) cl.addEventListener('click', () => { state.detail = null; render(); });
+      const dw = main.querySelector('#tvd-wa'); if (dw) dw.addEventListener('click', () => { const c = state.rows.find(x => String(x.id) === String(state.detail.id)); if (c) waOpen(c); });
+    }
     if (state.form){
       const cancel = main.querySelector('#tv-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
       const save = main.querySelector('#tv-save'); if (save) save.addEventListener('click', doAdd);
@@ -227,6 +244,7 @@ export function renderTravellers(main){
       if (e.target.closest('button, a, input, select, label')) return;
       openDetail(Number(tr.getAttribute('data-rowopen')));
     }));
+    main.querySelectorAll('#tv-list [data-wa]').forEach(b => b.addEventListener('click', () => { const c = state.rows.find(x => String(x.id) === b.getAttribute('data-wa')); if (c) waOpen(c); }));
   }
 
   load();

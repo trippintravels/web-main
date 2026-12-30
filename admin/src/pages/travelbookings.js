@@ -12,12 +12,26 @@ import { promptBookingExport } from '@/export/bookingexport.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
 import { wireCustomerLookup } from '@/lib/customerlookup.js';
+import { launchWhatsApp, canWhatsApp } from '@/components/whatsapp.js';
+import { bookingTemplate } from '@/lib/whatsapp.js';
 const SORT_KEYS = { date: b => [b.start_date || b.end_date || '', b.end_date || b.start_date || ''], amount: b => b.booking_amount || 0 };
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const money = (n) => '₹' + Math.round(n || 0).toLocaleString('en-IN');
 const num = (v) => { if (v == null || v === '') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const nowTs = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+// WhatsApp reach-out for a travel booking.
+function waOpen(b){
+  launchWhatsApp({
+    phone: b.customer_phone,
+    text: bookingTemplate(b, 'travel'),
+    audit: { entity: 'travel_booking', entity_id: b.id, entity_label: b.display_id || null, to: b.customer_name || '' }
+  });
+}
+// Always shown; DISABLED (greyed) when the customer has no phone, so the affordance is
+// present everywhere (identical behaviour across all screens).
+const waIconBtn = (id, ok) => '<button class="tt-abtn soft tt-wa-btn" data-wa="' + id + '"' + (ok ? '' : ' disabled') +
+  ' title="' + (ok ? 'Message on WhatsApp' : 'No phone number to message on WhatsApp') + '" aria-label="Message on WhatsApp">' + svg(I.whatsapp, 'tt-wa-ic') + '</button> ';
 // money/count columns are INTEGER (no floats/negatives); phone/contact = 10 digits (DB TEXT, UI rule).
 const notWhole = (v) => { const n = num(v); return n != null && (!Number.isInteger(n) || n < 0); };
 const DIGITS10 = /^\d{10}$/;
@@ -239,7 +253,8 @@ export function renderTravelBookings(main){
     const money2 = '<div class="tt-cbamt-v">' + money(gross) + '</div>' +
       '<div class="tt-cbamt-net">travel net ' + mv(fig.travelNet) + '</div>' +
       (fig.hasCar ? '<div class="tt-cbamt-net">car net ' + mv(fig.carNet) + '</div>' : '');
-    const actBtns = '<button class="tt-abtn soft" data-pdf="' + b.id + '" title="Download booking PDF">PDF</button>' +
+    const actBtns = waIconBtn(b.id, canWhatsApp(b.customer_phone)) +
+      '<button class="tt-abtn soft" data-pdf="' + b.id + '" title="Download booking PDF">PDF</button>' +
       ' <button class="tt-abtn soft" data-edit="' + b.id + '">Edit</button>' +
       (cancelled ? ' <button class="tt-abtn soft" data-restore="' + b.id + '">Restore</button>'
                  : ' <button class="tt-abtn danger" data-cancel="' + b.id + '">Cancel</button>');
@@ -332,6 +347,7 @@ export function renderTravelBookings(main){
   }
   function detailFooter(b){
     return '<div class="tt-ferr" id="tbd-err"></div>' +
+      '<button type="button" class="tt-btn ghost" id="tbd-wa"' + (canWhatsApp(b.customer_phone) ? '' : ' disabled title="No phone number to message on WhatsApp"') + '>' + svg(I.whatsapp, 'tt-wa-ic') + ' WhatsApp</button>' +
       (b.cancelled
         ? '<button class="tt-btn ghost" id="tbd-restore">Restore booking</button>'
         : '<button class="tt-btn ghost" id="tbd-cancel" style="color:var(--tt-bad);">Cancel booking</button>') +
@@ -511,6 +527,7 @@ export function renderTravelBookings(main){
     // detail drawer actions
     if (state.detail){
       const d = state.detail;
+      const dw = q('#tbd-wa'); if (dw) dw.addEventListener('click', () => { const b = d.data || state.rows.find(x => String(x.id) === String(d.id)); if (b) waOpen(b); });
       const de = q('#tbd-edit'); if (de) de.addEventListener('click', () => openEdit(d.id, { prefetched: d.data, returnDetail: d }));
       const dc = q('#tbd-cancel'); if (dc) dc.addEventListener('click', () => { d.mode = 'cancel'; render(); });
       const dr = q('#tbd-restore'); if (dr) dr.addEventListener('click', () => doRestore(d.id, dr));
@@ -525,6 +542,7 @@ export function renderTravelBookings(main){
       if (e.target.closest('button, a, input, select, label')) return;   // let the inline action buttons keep working
       openDetail(Number(tr.getAttribute('data-rowopen')));
     }));
+    main.querySelectorAll('#tb-list [data-wa]').forEach(el => el.addEventListener('click', () => { const b = state.rows.find(x => String(x.id) === el.getAttribute('data-wa')); if (b) waOpen(b); }));
     main.querySelectorAll('#tb-list [data-pdf]').forEach(b => b.addEventListener('click', () => promptBookingPdf('travel', Number(b.getAttribute('data-pdf')), { cars: state.cars, drivers: state.drivers, direct: true })));
     main.querySelectorAll('#tb-list [data-edit]').forEach(b => b.addEventListener('click', () => openEdit(Number(b.getAttribute('data-edit')))));
     main.querySelectorAll('#tb-list [data-cancel]').forEach(b => b.addEventListener('click', () => { state.cancelId = Number(b.getAttribute('data-cancel')); renderList(); }));

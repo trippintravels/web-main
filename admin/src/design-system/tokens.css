@@ -44,6 +44,7 @@
   --tt-sky:oklch(58% 0.09 210);     --tt-sky-tint:oklch(95% 0.025 210);   /* teal data accent */
   --tt-bad:oklch(55% 0.17 25);      --tt-bad-tint:oklch(95% 0.03 25);     /* danger */
   --tt-amber:oklch(64% 0.14 60);    --tt-amber-tint:oklch(95% 0.035 68);  /* warning */
+  --tt-wa:oklch(63% 0.17 150);      --tt-wa-tint:oklch(95% 0.04 150);     /* WhatsApp green (reach-out) */
 
   /* ---- Type ----
    * Staff app is all Hanken Grotesk (care_web uses its display serif on landing/portal
@@ -139,6 +140,7 @@ html[data-theme="dark"] #dash-root{
   --tt-olive:oklch(64% 0.13 158);  --tt-olive-tint:oklch(30% 0.05 158);
   --tt-sky:oklch(70% 0.10 205);    --tt-sky-tint:oklch(31% 0.045 205);
   --tt-bad:oklch(66% 0.17 25);     --tt-bad-tint:oklch(32% 0.08 25);
+  --tt-wa:oklch(72% 0.17 150);     --tt-wa-tint:oklch(32% 0.07 150);
   --tt-amber:oklch(74% 0.13 65);   --tt-amber-tint:oklch(34% 0.06 65);
 
   /* ---- Depth (deeper, near-black shadows read on dark) ---- */

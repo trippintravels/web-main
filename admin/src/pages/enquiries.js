@@ -4,8 +4,22 @@
 // (Worker writable = status, note only). No create/delete, no conversion flow.
 import { get, patch } from '@/api/client.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { I, svg } from '@/components/icons.js';
+import { launchWhatsApp, canWhatsApp } from '@/components/whatsapp.js';
+import { enquiryTemplate } from '@/lib/whatsapp.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+// WhatsApp reach-out for a public enquiry (phone may be international — waNumber handles it).
+function waOpen(e){
+  launchWhatsApp({
+    phone: e.phone,
+    text: enquiryTemplate(e),
+    audit: { entity: 'enquiry', entity_id: e.id, entity_label: e.display_id || null, to: e.name || '' }
+  });
+}
+// Always shown; DISABLED (greyed) when the enquiry has no phone — identical affordance everywhere.
+const waIconBtn = (id, ok) => '<button class="tt-abtn soft tt-wa-btn" data-wa="' + id + '"' + (ok ? '' : ' disabled') +
+  ' title="' + (ok ? 'Message on WhatsApp' : 'No phone number to message on WhatsApp') + '" aria-label="Message on WhatsApp">' + svg(I.whatsapp, 'tt-wa-ic') + '</button> ';
 
 const STATUSES = ['new', 'contacted', 'converted', 'closed', 'spam'];
 const STATUS_LABEL = { new:'New', contacted:'Contacted', converted:'Converted', closed:'Closed', spam:'Spam' };
@@ -88,6 +102,7 @@ export function renderEnquiries(main){
         (e.country ? '<div class="tt-cellsub">' + esc(e.country) + '</div>' : '') + '</td>' +
       '<td class="tt-tact">' +
         (e.note ? '<span class="tt-sub" title="' + esc(e.note) + '" style="margin-right:8px;">noted</span>' : '') +
+        waIconBtn(e.id, canWhatsApp(e.phone)) +
         '<button class="tt-abtn soft" data-edit="' + e.id + '">Update</button></td>' +
     '</tr>';
   }
@@ -109,6 +124,7 @@ export function renderEnquiries(main){
       '</div>';
     const footer =
       '<div class="tt-ferr" id="enq-ferr"></div>' +
+      '<button type="button" class="tt-btn ghost" id="enq-wa"' + (canWhatsApp(e.phone) ? '' : ' disabled title="No phone number to message on WhatsApp"') + '>' + svg(I.whatsapp, 'tt-wa-ic') + ' WhatsApp</button>' +
       '<button class="tt-btn ghost" id="enq-cancel">Cancel</button>' +
       '<button class="tt-btn prim" id="enq-save">Save</button>';
     return formModal({ title: 'Enquiry ' + esc(e.display_id), body, footer });
@@ -145,6 +161,7 @@ export function renderEnquiries(main){
     }));
     const cancel = main.querySelector('#enq-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
     const save = main.querySelector('#enq-save'); if (save) save.addEventListener('click', doSave);
+    const dw = main.querySelector('#enq-wa'); if (dw && state.form) dw.addEventListener('click', () => waOpen(state.form));
     syncFormModal(main, { onClose: () => { state.form = null; render(); } });
   }
   function wireRows(){
@@ -155,6 +172,7 @@ export function renderEnquiries(main){
       open(tr.getAttribute('data-rowopen'));
     }));
     main.querySelectorAll('#enq-list [data-edit]').forEach(btn => btn.addEventListener('click', () => open(btn.getAttribute('data-edit'))));
+    main.querySelectorAll('#enq-list [data-wa]').forEach(btn => btn.addEventListener('click', () => { const e = (state.rows || []).find(x => String(x.id) === btn.getAttribute('data-wa')); if (e) waOpen(e); }));
   }
   function doSave(){
     const o = {}; main.querySelectorAll('[data-f]').forEach(i => o[i.getAttribute('data-f')] = i.value);

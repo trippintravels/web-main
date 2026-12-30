@@ -23,6 +23,7 @@ export function fmtWhen(s) {
 export const ACTIONS = [
   'login', 'create', 'update', 'cancel', 'restore', 'delete', 'deactivate',
   'payment.record', 'payment.delete', 'settle', 'unsettle', 'upload', 'file.delete',
+  'contact',
 ];
 const ACTION = {
   'login':          { label: 'Signed in',       badge: 'sky' },
@@ -38,6 +39,7 @@ const ACTION = {
   'unsettle':       { label: 'Un-settled',       badge: 'due' },
   'upload':         { label: 'Uploaded file',    badge: 'sky' },
   'file.delete':    { label: 'Deleted file',     badge: 'due' },
+  'contact':        { label: 'Contacted (WhatsApp)', badge: 'sky' },
 };
 export function actionBadge(action) {
   return ACTION[action] || { label: String(action || '—'), badge: 'wait' };

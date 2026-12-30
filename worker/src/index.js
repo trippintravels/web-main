@@ -953,6 +953,18 @@ async function handleAdmin(request, env, url, ctx) {
       audit.record({ action: "login", entity: "session", summary: "Signed in" });
       return json4({ ok: true });
     }
+    if (res === "audit" && id === "outreach" && method === "POST") {
+      const inp = await body(request) || {};
+      const to = typeof inp.to === "string" ? inp.to.trim().slice(0, 80) : "";
+      const entity = typeof inp.entity === "string" ? inp.entity.slice(0, 40) : null;
+      const entity_id = Number.isFinite(Number(inp.entity_id)) ? Number(inp.entity_id) : null;
+      const label = typeof inp.entity_label === "string" ? inp.entity_label.slice(0, 80) : null;
+      audit.record({
+        action: "contact", entity, entity_id, entity_label: label,
+        summary: "WhatsApp message" + (to ? " to " + to : "")
+      });
+      return json4({ ok: true });
+    }
     if (res === "health" && method === "GET") {
       return json4({ ok: true, counts: await env.DB.prepare(
         "SELECT (SELECT COUNT(*) FROM car_models) AS car_models, (SELECT COUNT(*) FROM users) AS users"
