@@ -7,6 +7,7 @@
 import { get, post, patch, del } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { paginate, wirePagination } from '@/components/pagination.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: e => [e.date || ''], amount: e => e.amount || 0 };
@@ -23,7 +24,9 @@ const catLabel = (c) => CATS[c] || c;
 
 export function renderExpenses(main){
   const state = { rows: null, users: [], err: null, form: null, detail: null, confirmDel: null,
-                  filters: { q:'', category:'', paid_by:'', month:'' }, sort: DEFAULT_SORT() };
+                  filters: { q:'', category:'', paid_by:'', month:'' }, sort: DEFAULT_SORT(), page: 1, pageSize: 10 };
+  const listReset = () => { state.page = 1; renderList(); };   // filters/sort changed → back to page 1
+  const pagerCbs = { onPage: (n) => { state.page = n; renderList(); }, onPageSize: (n) => { state.pageSize = n; state.page = 1; renderList(); } };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -117,7 +120,9 @@ export function renderExpenses(main){
     const agency = rows.filter(e => e.category === 'agency').reduce((s, e) => s + (e.amount||0), 0);
     const cnt = main.querySelector('#ex-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' expense' : ' expenses') + ')';
     const tot = main.querySelector('#ex-totals'); if (tot) tot.innerHTML = 'Car pot <b>−' + money(car) + '</b> · Travel pot <b>−' + money(agency) + '</b>';
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No expenses' + (Object.values(state.filters).some(Boolean) ? ' match these filters' : ' yet') + '.</div></td></tr>';
+    const { slice, html } = paginate(rows, state);
+    list.innerHTML = rows.length ? slice.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No expenses' + (Object.values(state.filters).some(Boolean) ? ' match these filters' : ' yet') + '.</div></td></tr>';
+    const foot = main.querySelector('#ex-foot'); if (foot){ foot.innerHTML = html; wirePagination(foot, pagerCbs); }
     wireRows();
   }
 
@@ -180,7 +185,7 @@ export function renderExpenses(main){
       h += filterBar() + '<div class="tt-exsum" id="ex-totals"></div>' +
         '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
         '<thead><tr><th>Amount</th><th>Category</th><th>Date</th><th>Reason</th><th>Paid</th><th></th></tr></thead>' +
-        '<tbody id="ex-list"></tbody></table></div></div>';
+        '<tbody id="ex-list"></tbody></table></div></div><div class="tt-foot" id="ex-foot"></div>';
     }
     main.innerHTML = h;
     wireChrome();
@@ -209,10 +214,10 @@ export function renderExpenses(main){
     }
     main.querySelectorAll('[data-flt]').forEach(el => {
       const ev = (el.tagName === 'SELECT' || el.type === 'month') ? 'change' : 'input';
-      el.addEventListener(ev, () => { state.filters[el.getAttribute('data-flt')] = el.value; const c = q('#ex-clear'); if (c) c.disabled = !Object.values(state.filters).some(Boolean); renderList(); });
+      el.addEventListener(ev, () => { state.filters[el.getAttribute('data-flt')] = el.value; const c = q('#ex-clear'); if (c) c.disabled = !Object.values(state.filters).some(Boolean); listReset(); });
     });
-    wireSort(main, state.sort, renderList);
-    const clr = q('#ex-clear'); if (clr) clr.addEventListener('click', () => { state.filters = { q:'', category:'', paid_by:'', month:'' }; render(); });
+    wireSort(main, state.sort, listReset);
+    const clr = q('#ex-clear'); if (clr) clr.addEventListener('click', () => { state.filters = { q:'', category:'', paid_by:'', month:'' }; state.page = 1; render(); });
     // detail drawer actions
     if (state.detail){
       const d = state.detail;

@@ -3,12 +3,14 @@
 // writes the rows (see migrations/0011); this screen only reads them. Reached from the
 // top-bar account menu (above Logout), not the sidebar. Open to every partner.
 //
-// Filtering + pagination are SERVER-SIDE (keyset by id): the Worker is indexed and the
-// table can grow to years of rows, so we never load-all. The filter bar is rendered
-// once and preserved; only the <tbody> + footer repaint on a fetch, so the Search box
-// keeps focus while typing. A seq guard drops out-of-order responses.
+// Filtering + pagination are SERVER-SIDE: the Worker is indexed and the table can grow to
+// years of rows, so we never load-all. It uses a numbered pager (page/offset + a total
+// count from the Worker) via the shared components/pagination.js. The filter bar is
+// rendered once and preserved; only the <tbody> + footer repaint on a fetch, so the Search
+// box keeps focus while typing. A seq guard drops out-of-order responses.
 import { get } from '@/api/client.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { renderPagination, wirePagination } from '@/components/pagination.js';
 import {
   fmtWhen, actionBadge, entityLabel, actorLabel, fmtVal, parseChanges, parseMeta, ACTIONS, ENTITIES,
 } from '@/lib/auditfmt.js';
@@ -16,11 +18,12 @@ import {
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function renderAuditLogs(main) {
-  const state = { rows: null, next: null, err: null, seq: 0, detail: null, filters: { action: '', entity: '', q: '', from: '', to: '' } };
+  const state = { rows: null, total: 0, page: 1, pageSize: 10, pageCount: 1, err: null, seq: 0, detail: null, filters: { action: '', entity: '', q: '', from: '', to: '' } };
 
   function qs() {
     const f = state.filters, p = new URLSearchParams();
-    p.set('limit', '100');
+    p.set('page', String(state.page));
+    p.set('limit', String(state.pageSize));
     if (f.action) p.set('action', f.action);
     if (f.entity) p.set('entity', f.entity);
     if (f.q) p.set('q', f.q);
@@ -29,16 +32,21 @@ export function renderAuditLogs(main) {
     return p.toString();
   }
 
-  // list-only (never rebuilds the filter bar, so Search keeps focus)
-  function load(opts) {
-    const more = opts && opts.more;
-    if (!more) { state.rows = null; state.next = null; state.err = null; renderList(); }
+  // Reset to the first page (filters/page-size changed — the row set is different now).
+  function reload() { state.page = 1; load(); }
+
+  // list-only (never rebuilds the filter bar, so Search keeps focus). The Worker clamps
+  // `page` to the live page count, so state.page is re-synced from the response.
+  function load() {
+    state.rows = null; state.err = null; renderList();
     const token = ++state.seq;
-    get('audit-logs?' + qs() + (more ? '&before=' + state.next : ''))
+    get('audit-logs?' + qs())
       .then((r) => {
         if (token !== state.seq) return;            // a newer request superseded this one
-        state.rows = more ? (state.rows || []).concat(r.data || []) : (r.data || []);
-        state.next = r.next || null;
+        state.rows = r.data || [];
+        state.total = r.total || 0;
+        state.pageCount = r.pageCount || 1;
+        state.page = r.page || 1;
         renderList();
       })
       .catch((e) => {
@@ -115,12 +123,14 @@ export function renderAuditLogs(main) {
 
   function renderFoot() {
     const foot = main.querySelector('#au-foot'); if (!foot) return;
-    const n = (state.rows || []).length;
-    let h = '';
-    if (state.rows && state.rows.length) h += '<span class="tt-sub">Showing ' + n + ' entr' + (n === 1 ? 'y' : 'ies') + (state.next ? ' · more available' : '') + '</span>';
-    if (state.next) h += '<button class="tt-btn ghost" id="au-more">Load older</button>';
-    foot.innerHTML = h;
-    const more = main.querySelector('#au-more'); if (more) more.addEventListener('click', () => load({ more: true }));
+    // Keep the pager up during a reload (total survives the fetch) so it doesn't flicker;
+    // only hide it when a filter genuinely yields nothing, or on error.
+    if (state.err || !state.total) { foot.innerHTML = ''; return; }
+    foot.innerHTML = renderPagination({ page: state.page, pageCount: state.pageCount, total: state.total, pageSize: state.pageSize });
+    wirePagination(foot, {
+      onPage: (n) => { state.page = n; load(); },
+      onPageSize: (n) => { state.pageSize = n; reload(); },
+    });
   }
 
   function renderList() {
@@ -155,12 +165,12 @@ export function renderAuditLogs(main) {
         state.filters[k] = el.value || '';
         // filter changes reload the list only (no render), so toggle Reset's enabled state by hand
         const c = main.querySelector('#au-clear'); if (c) c.disabled = !Object.values(state.filters).some(Boolean);
-        if (evName === 'input') { clearTimeout(t); t = setTimeout(() => load({}), 350); }
-        else load({});
+        if (evName === 'input') { clearTimeout(t); t = setTimeout(() => reload(), 350); }
+        else reload();
       });
     });
     const clr = main.querySelector('#au-clear');
-    if (clr) clr.addEventListener('click', () => { state.filters = { action: '', entity: '', q: '', from: '', to: '' }; render(); load({}); });
+    if (clr) clr.addEventListener('click', () => { state.filters = { action: '', entity: '', q: '', from: '', to: '' }; render(); reload(); });
     const c2 = main.querySelector('#au-close2');
     if (c2) c2.addEventListener('click', () => { state.detail = null; render(); });
     syncFormModal(main, { onClose: () => { state.detail = null; render(); } });
@@ -175,5 +185,5 @@ export function renderAuditLogs(main) {
   }
 
   render();
-  load({});
+  load();
 }

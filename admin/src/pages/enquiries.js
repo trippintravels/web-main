@@ -7,6 +7,7 @@ import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { I, svg } from '@/components/icons.js';
 import { launchWhatsApp, canWhatsApp } from '@/components/whatsapp.js';
 import { enquiryTemplate } from '@/lib/whatsapp.js';
+import { paginate, wirePagination } from '@/components/pagination.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 // WhatsApp reach-out for a public enquiry (phone may be international — waNumber handles it).
@@ -44,7 +45,8 @@ function fmtWhen(s){
 }
 
 export function renderEnquiries(main){
-  const state = { rows: null, err: null, filters: { status:'' }, form: null };
+  const state = { rows: null, err: null, filters: { status:'' }, form: null, page: 1, pageSize: 10 };
+  const pagerCbs = { onPage: (n) => { state.page = n; renderList(); }, onPageSize: (n) => { state.pageSize = n; state.page = 1; renderList(); } };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -132,7 +134,9 @@ export function renderEnquiries(main){
   function renderList(){
     const list = main.querySelector('#enq-list'); if (!list) return;
     const rows = (state.rows || []).filter(matches);
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="4"><div class="tt-empty">No enquiries with this status.</div></td></tr>';
+    const { slice, html } = paginate(rows, state);
+    list.innerHTML = rows.length ? slice.map(rowHtml).join('') : '<tr><td colspan="4"><div class="tt-empty">No enquiries with this status.</div></td></tr>';
+    const foot = main.querySelector('#enq-foot'); if (foot){ foot.innerHTML = html; wirePagination(foot, pagerCbs); }
     wireRows();
   }
 
@@ -146,7 +150,7 @@ export function renderEnquiries(main){
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No enquiries yet.</div></div>';
     else h += pillsBar() + '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
       '<thead><tr><th>Enquiry</th><th>Interest</th><th>Received</th><th></th></tr></thead>' +
-      '<tbody id="enq-list"></tbody></table></div></div>';
+      '<tbody id="enq-list"></tbody></table></div></div><div class="tt-foot" id="enq-foot"></div>';
     main.innerHTML = h;
     wireChrome();
     if (state.rows && state.rows.length && !state.err) renderList();
@@ -157,6 +161,7 @@ export function renderEnquiries(main){
     main.querySelectorAll('[data-pill]').forEach(btn => btn.addEventListener('click', () => {
       const v = btn.getAttribute('data-pill');
       state.filters.status = (state.filters.status === v) ? '' : v;  // click the active pill to clear
+      state.page = 1;
       render();
     }));
     const cancel = main.querySelector('#enq-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });

@@ -9,6 +9,7 @@
 import { get, post } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows } from '@/components/sortui.js';
+import { paginate, wirePagination } from '@/components/pagination.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
 import { launchWhatsApp, canWhatsApp } from '@/components/whatsapp.js';
@@ -43,7 +44,9 @@ const SORT_OPTS = [{ v:'date', l:'Name' }, { v:'revenue', l:'Revenue' }, { v:'am
 const SORT_KEYS = { date: c => [(c.name || '').toLowerCase()], amount: c => c._bookings, added: c => c.created_at || '' };
 
 export function renderTravellers(main){
-  const state = { rows: null, travel: [], carb: [], payments: [], err: null, q: '', sort: { by:'date', dir:'asc' }, detail: null, form: null };
+  const state = { rows: null, travel: [], carb: [], payments: [], err: null, q: '', sort: { by:'date', dir:'asc' }, detail: null, form: null, page: 1, pageSize: 10 };
+  const listReset = () => { state.page = 1; renderList(); };   // search/sort changed → back to page 1
+  const pagerCbs = { onPage: (n) => { state.page = n; renderList(); }, onPageSize: (n) => { state.pageSize = n; state.page = 1; renderList(); } };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -181,9 +184,11 @@ export function renderTravellers(main){
       : sortRows(filtered, state.sort, SORT_KEYS);
     const cnt = main.querySelector('#tv-count');
     if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' traveller' : ' travellers') + ')';
+    const { slice, html } = paginate(rows, state);
     list.innerHTML = rows.length
-      ? rows.map(rowHtml).join('')
+      ? slice.map(rowHtml).join('')
       : '<tr><td colspan="5"><div class="tt-empty">No travellers' + (state.q ? ' match your search' : ' yet') + '.</div></td></tr>';
+    const foot = main.querySelector('#tv-foot'); if (foot){ foot.innerHTML = html; wirePagination(foot, pagerCbs); }
     wireRows();
   }
 
@@ -205,7 +210,7 @@ export function renderTravellers(main){
         '</div></div>' +
         '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
           '<thead><tr><th>Name</th><th>Phone</th><th>Revenue</th><th>Bookings</th><th>Added</th></tr></thead>' +
-          '<tbody id="tv-list"></tbody></table></div></div>';
+          '<tbody id="tv-list"></tbody></table></div></div><div class="tt-foot" id="tv-foot"></div>';
     }
     main.innerHTML = h;
     wireChrome();
@@ -214,8 +219,8 @@ export function renderTravellers(main){
 
   function wireChrome(){
     const sq = main.querySelector('[data-tq]');
-    if (sq) sq.addEventListener('input', () => { state.q = sq.value; renderList(); });
-    wireSort(main, state.sort, renderList);
+    if (sq) sq.addEventListener('input', () => { state.q = sq.value; listReset(); });
+    wireSort(main, state.sort, listReset);
     const add = main.querySelector('#tv-add');
     if (add) add.addEventListener('click', () => { state.form = { name:'', phone:'' }; state.detail = null; render(); });
     if (state.detail){

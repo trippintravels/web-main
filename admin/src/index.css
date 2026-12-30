@@ -50,7 +50,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
  * These stay real native elements, so .value / change / focus / keyboard are untouched
  * and every screen's read + wire logic keeps working. (The open <select> popup is still
  * OS-native; date inputs get their own self-contained widget next.) */
-#dash-root .tt-field select, #dash-root .tt-monthpick select, #dash-root select.mf-inp{
+#dash-root .tt-field select, #dash-root .tt-monthpick select, #dash-root select.mf-inp, #dash-root select.tt-pager-rows{
   -webkit-appearance:none; appearance:none;
   background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%2360676f'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m6%209%206%206%206-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 11px center; background-size:16px; padding-right:34px;
@@ -681,7 +681,8 @@ html[data-theme="dark"] #dash-root .tt{
    `repeat`, so adding an image back here without no-repeat tiled the chevron. Leaving it
    out keeps dark matching light. .tt-field/.mf-inp keep no-repeat from the base rule. */
 html[data-theme="dark"] #dash-root .tt-field select,
-html[data-theme="dark"] #dash-root select.mf-inp{
+html[data-theme="dark"] #dash-root select.mf-inp,
+html[data-theme="dark"] #dash-root select.tt-pager-rows{
   background-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23A8B0BD'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m6%209%206%206%206-6'/%3E%3C/svg%3E");
 }
 
@@ -691,6 +692,44 @@ html[data-theme="dark"] #dash-root select.mf-inp{
 /* audit-log filters now reuse the shared .tt-cbfilters / .tt-fhdr / .tt-fbar shell (see auditlogs.js) */
 #dash-root .au-sum{max-width:460px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--tt-ink-2);}
 #dash-root .au-foot{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 2px; flex-wrap:wrap;}
+
+/* ---- pagination (shared .tt-pager; components/pagination.js) ---- */
+/* generic list-screen footer that holds the pager (client-side screens) */
+#dash-root .tt-foot{padding:14px 2px 2px;}
+#dash-root .tt-foot:empty{display:none;}
+/* « ‹ 1 2 3 … 8 9 10 › » — a jump box left, the button strip centre, rows-per-page right.
+   The rows select is registered in the central appearance:none skin list (keeps the CSS
+   chevron cross-browser); it sets only background-COLOR here so the chevron image survives. */
+#dash-root .tt-pager{display:flex; align-items:center; justify-content:space-between; gap:12px 18px; flex-wrap:wrap; width:100%;}
+#dash-root .tt-pager-info{display:flex; align-items:center; gap:7px; font-size:13px; color:var(--tt-ink-2);}
+#dash-root .tt-pg-jump{width:46px; text-align:center; font-family:inherit; font-size:13px; font-weight:600; color:var(--tt-ink);
+  padding:6px 4px; border:1px solid var(--tt-line-strong); border-radius:var(--tt-r-sm); background:var(--tt-paper);}
+#dash-root .tt-pg-jump:focus{outline:2px solid var(--tt-focus); outline-offset:1px; border-color:var(--tt-terra);}
+#dash-root .tt-pager-nav{display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:center;}
+#dash-root .tt-pg-btn, #dash-root .tt-pg-num{min-width:34px; height:34px; padding:0 7px; display:inline-flex; align-items:center;
+  justify-content:center; font-family:inherit; font-size:13px; font-weight:600; color:var(--tt-ink-2); background:var(--tt-paper);
+  border:1px solid var(--tt-line-strong); border-radius:var(--tt-r-sm); cursor:pointer; transition:background .12s, color .12s;}
+#dash-root .tt-pg-btn{font-size:16px; line-height:1;}
+#dash-root .tt-pg-btn:hover:not(:disabled), #dash-root .tt-pg-num:hover:not(.is-current){background:var(--tt-surface); color:var(--tt-ink);}
+#dash-root .tt-pg-btn:disabled{opacity:.42; cursor:not-allowed;}
+#dash-root .tt-pg-num.is-current{background:var(--tt-cream-3); color:var(--tt-ink); font-weight:700; cursor:default;}
+#dash-root .tt-pg-btn:focus-visible, #dash-root .tt-pg-num:focus-visible{outline:2px solid var(--tt-focus); outline-offset:2px;}
+#dash-root .tt-pg-gap{min-width:22px; text-align:center; color:var(--tt-faint); user-select:none;}
+#dash-root .tt-pager-size{display:flex; align-items:center; gap:8px; font-size:13px; color:var(--tt-ink-2); white-space:nowrap;}
+#dash-root select.tt-pager-rows{font-family:inherit; font-size:13px; font-weight:600; padding-top:7px; padding-bottom:7px; padding-left:11px;
+  border:1px solid var(--tt-line-strong); border-radius:var(--tt-r-sm); background-color:var(--tt-paper); color:var(--tt-ink); cursor:pointer;}
+#dash-root select.tt-pager-rows:focus{outline:2px solid var(--tt-focus); outline-offset:1px; border-color:var(--tt-terra);}
+@media (max-width:640px){
+  /* Phones: stack into one tidy centred column instead of wrapping three groups with
+     space-between (which looked crooked). The numbered buttons collapse to the four
+     arrows — the "page N of M" jump box still gives direct access — so the control row
+     never wraps, and the tap targets grow. */
+  #dash-root .tt-pager{flex-direction:column; align-items:center; gap:14px;}
+  #dash-root .tt-pager-nav{order:-1; gap:10px;}
+  #dash-root .tt-pager-nav .tt-pg-num, #dash-root .tt-pager-nav .tt-pg-gap{display:none;}
+  #dash-root .tt-pg-btn{min-width:40px; height:40px; font-size:17px;}
+  #dash-root .tt-pg-jump{width:52px; height:34px;}
+}
 #dash-root .au-group{font-size:12px; font-weight:700; letter-spacing:.02em; color:var(--tt-muted); margin:16px 0 8px;}
 #dash-root .au-changes{display:flex; flex-direction:column; gap:1px; background:var(--tt-line); border:1px solid var(--tt-line); border-radius:10px; overflow:hidden;}
 #dash-root .au-chrow{display:grid; grid-template-columns:38% 1fr; gap:10px; padding:9px 12px; background:var(--tt-surface); font-size:13px;}

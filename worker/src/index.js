@@ -916,9 +916,9 @@ __name(makeAudit, "makeAudit");
 async function listAudit(env, url) {
   const p = url.searchParams;
   const limit = Math.min(200, Math.max(1, Number(p.get("limit")) || 100));
+  // Filter clauses (shared by the data query AND the COUNT in page mode). `before` (keyset)
+  // is NOT a filter — it's appended only on the keyset path below.
   const w = [], b = [];
-  const before = Number(p.get("before"));
-  if (before) { w.push("al.id < ?"); b.push(before); }
   const action = p.get("action"); if (action) { w.push("al.action = ?"); b.push(action); }
   const entity = p.get("entity"); if (entity) { w.push("al.entity = ?"); b.push(entity); }
   const actor = p.get("actor"); if (actor) { w.push("al.actor_email = ?"); b.push(actor.trim().toLowerCase()); }
@@ -929,9 +929,30 @@ async function listAudit(env, url) {
     w.push("(al.actor_email LIKE ? OR al.entity_label LIKE ? OR al.summary LIKE ? OR u.name LIKE ?)");
     const like = "%" + q + "%"; b.push(like, like, like, like);
   }
-  const where = w.length ? " WHERE " + w.join(" AND ") : "";
+  // The JOIN to users is needed even for COUNT because the `q` filter matches u.name.
+  const base = `FROM audit_logs al LEFT JOIN users u ON lower(u.email) = al.actor_email`
+    + (w.length ? " WHERE " + w.join(" AND ") : "");
+
+  // Page mode (numbered pager): a total count + LIMIT/OFFSET. Triggered by `page`.
+  const pageParam = Number(p.get("page"));
+  if (pageParam) {
+    const countRow = await env.DB.prepare(`SELECT COUNT(*) AS n ${base}`).bind(...b).first();
+    const total = (countRow && countRow.n) || 0;
+    const pageCount = Math.max(1, Math.ceil(total / limit));
+    const page = Math.min(Math.max(1, pageParam), pageCount);
+    const offset = (page - 1) * limit;
+    const sql = `SELECT al.*, u.name AS actor_name ${base} ORDER BY al.id DESC LIMIT ? OFFSET ?`;
+    const rows = (await env.DB.prepare(sql).bind(...b, limit, offset).all()).results;
+    return json4({ data: rows, total, page, pageSize: limit, pageCount });
+  }
+
+  // Keyset mode (legacy "Load older" cursor): id < before, no total.
+  const wk = w.slice(), bk = b.slice();
+  const before = Number(p.get("before"));
+  if (before) { wk.push("al.id < ?"); bk.push(before); }
+  const where = wk.length ? " WHERE " + wk.join(" AND ") : "";
   const sql = `SELECT al.*, u.name AS actor_name FROM audit_logs al LEFT JOIN users u ON lower(u.email) = al.actor_email${where} ORDER BY al.id DESC LIMIT ?`;
-  const rows = (await env.DB.prepare(sql).bind(...b, limit + 1).all()).results;
+  const rows = (await env.DB.prepare(sql).bind(...bk, limit + 1).all()).results;
   const hasMore = rows.length > limit;
   const data = hasMore ? rows.slice(0, limit) : rows;
   return json4({ data, next: hasMore ? data[data.length - 1].id : null });

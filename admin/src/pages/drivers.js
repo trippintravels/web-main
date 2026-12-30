@@ -6,6 +6,7 @@ import { get, post, patch, del, upload, fetchBlobUrl, deleteFile } from '@/api/c
 import { I, svg } from '@/components/icons.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
+import { paginate, wirePagination } from '@/components/pagination.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const daysUntil = (d) => { if (!d) return null; const t = new Date(); t.setHours(0,0,0,0); return Math.ceil((new Date(d) - t) / 864e5); };
@@ -36,7 +37,9 @@ function expiryBadge(label, expiry){
 }
 
 export function renderDrivers(main){
-  const state = { rows: null, err: null, form: null, detail: null, pf: {}, clear: {}, confirm: null, delErr: null, reassign: null, busy: false };
+  const state = { rows: null, err: null, form: null, detail: null, pf: {}, clear: {}, confirm: null, delErr: null, reassign: null, busy: false, page: 1, pageSize: 10 };
+  // Drivers has no filter/sort — the whole screen re-renders via render(), so the pager drives render() directly.
+  const pagerCbs = { onPage: (n) => { state.page = n; render(); }, onPageSize: (n) => { state.pageSize = n; state.page = 1; render(); } };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -185,9 +188,10 @@ export function renderDrivers(main){
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No drivers yet — add your first above.</div></div>';
     else {
+      const { slice, html: pagerHtml } = paginate(state.rows, state);
       h += '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
         '<thead><tr><th>Name</th><th>Contact</th><th>Licence</th><th>Status</th><th></th></tr></thead><tbody>';
-      state.rows.forEach(d => {
+      slice.forEach(d => {
         const dl = d.licence_no ? esc('DL ' + d.licence_no) : '';
         const badge = expiryBadge('Licence', d.licence_expiry);
         const licCell = [dl, badge].filter(Boolean).join(' ') || '<span class="tt-sub">—</span>';
@@ -204,10 +208,11 @@ export function renderDrivers(main){
           '</tr>';
         if (state.confirm === d.id) h += '<tr class="tt-rowx"><td colspan="5">' + deletePanel(d) + '</td></tr>';
       });
-      h += '</tbody></table></div></div>';
+      h += '</tbody></table></div></div><div class="tt-foot" id="d-foot">' + pagerHtml + '</div>';
     }
     main.innerHTML = h;
     wire();
+    const foot = main.querySelector('#d-foot'); if (foot) wirePagination(foot, pagerCbs);
   }
 
   // ---------- wiring ----------

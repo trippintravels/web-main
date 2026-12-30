@@ -5,6 +5,7 @@
 import { get, post, del } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { paginate, wirePagination } from '@/components/pagination.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: p => [p.received_on || ''], amount: p => p.amount || 0 };
@@ -20,7 +21,9 @@ function carAmount(c){
 }
 
 export function renderPayments(main){
-  const state = { travel: null, carb: [], rows: [], err: null, form: null, detail: null, confirmDel: null, q: '', sort: DEFAULT_SORT() };
+  const state = { travel: null, carb: [], rows: [], err: null, form: null, detail: null, confirmDel: null, q: '', sort: DEFAULT_SORT(), page: 1, pageSize: 10 };
+  const listReset = () => { state.page = 1; renderList(); };   // search/sort changed → back to page 1
+  const pagerCbs = { onPage: (n) => { state.page = n; renderList(); }, onPageSize: (n) => { state.pageSize = n; state.page = 1; renderList(); } };
 
   function load(){
     state.travel = null; state.err = null; render();
@@ -108,7 +111,9 @@ export function renderPayments(main){
     const list = main.querySelector('#pm-list'); if (!list) return;
     const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const cnt = main.querySelector('#pm-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' payment' : ' payments') + ')';
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No payments' + (state.q ? ' match your search' : ' yet') + '.</div></td></tr>';
+    const { slice, html } = paginate(rows, state);
+    list.innerHTML = rows.length ? slice.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No payments' + (state.q ? ' match your search' : ' yet') + '.</div></td></tr>';
+    const foot = main.querySelector('#pm-foot'); if (foot){ foot.innerHTML = html; wirePagination(foot, pagerCbs); }
     wireRows();
   }
 
@@ -181,7 +186,7 @@ export function renderPayments(main){
         '<div class="tt-fbar">' + sortField(SORT_OPTS, state.sort) + '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-pq value="' + esc(state.q) + '" placeholder="booking, note, date, amount…"></label></div></div>' +
         '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
           '<thead><tr><th>Amount</th><th>Type</th><th>Booking</th><th>Received</th><th>Note</th><th></th></tr></thead>' +
-          '<tbody id="pm-list"></tbody></table></div></div>';
+          '<tbody id="pm-list"></tbody></table></div></div><div class="tt-foot" id="pm-foot"></div>';
     }
     main.innerHTML = h;
     wireChrome();
@@ -209,8 +214,8 @@ export function renderPayments(main){
       const b = state.form.type === 'car' ? carById(Number(state.form.booking_id)) : travelById(Number(state.form.booking_id));
       const pend = b ? pendingOf(state.form.type, b) : null; if (pend > 0) { state.form.amount = pend; const a = q('[data-pf="amount"]'); if (a) a.value = pend; }
     });
-    const sq = q('[data-pq]'); if (sq) sq.addEventListener('input', () => { state.q = sq.value; renderList(); });
-    wireSort(main, state.sort, renderList);
+    const sq = q('[data-pq]'); if (sq) sq.addEventListener('input', () => { state.q = sq.value; listReset(); });
+    wireSort(main, state.sort, listReset);
     // detail drawer actions
     if (state.detail){
       const d = state.detail;

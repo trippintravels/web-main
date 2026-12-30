@@ -7,6 +7,7 @@
 import { get, post, patch } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { paginate, wirePagination } from '@/components/pagination.js';
 import { promptBookingPdf } from '@/pdf/bookingpdf.js';
 import { promptBookingExport } from '@/export/bookingexport.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
@@ -63,7 +64,9 @@ function figures(gross, costExceptCar, carCost, commission, car){
 
 export function renderTravelBookings(main){
   const state = { rows: null, carb: [], cars: [], drivers: [], payments: [], err: null,
-                  form: null, detail: null, cancelId: null, filters: emptyFilters(), sort: DEFAULT_SORT(), expanded: false };
+                  form: null, detail: null, cancelId: null, filters: emptyFilters(), sort: DEFAULT_SORT(), expanded: false, page: 1, pageSize: 10 };
+  const listReset = () => { state.page = 1; renderList(); };   // filters/sort changed → back to page 1
+  const pagerCbs = { onPage: (n) => { state.page = n; renderList(); }, onPageSize: (n) => { state.pageSize = n; state.page = 1; renderList(); } };
   let hid = 0;  // transient hotel-row ids
 
   function load(){
@@ -385,7 +388,9 @@ export function renderTravelBookings(main){
     const list = main.querySelector('#tb-list'); if (!list) return;
     const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const cnt = main.querySelector('#tb-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' booking' : ' bookings') + ')';
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No bookings match these filters.</div></td></tr>';
+    const { slice, html } = paginate(rows, state);
+    list.innerHTML = rows.length ? slice.map(rowHtml).join('') : '<tr><td colspan="6"><div class="tt-empty">No bookings match these filters.</div></td></tr>';
+    const foot = main.querySelector('#tb-foot'); if (foot){ foot.innerHTML = html; wirePagination(foot, pagerCbs); }
     wireRows();
   }
 
@@ -404,7 +409,7 @@ export function renderTravelBookings(main){
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No travel bookings yet — create your first above.</div></div>';
     else h += filterBar() + '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
       '<thead><tr><th>Booking</th><th>Dates</th><th>Pax</th><th>Amount</th><th>Status</th><th></th></tr></thead>' +
-      '<tbody id="tb-list"></tbody></table></div></div>';
+      '<tbody id="tb-list"></tbody></table></div></div><div class="tt-foot" id="tb-foot"></div>';
     main.innerHTML = h;
     wireChrome();
     if (state.rows && state.rows.length && !state.err) renderList();
@@ -518,11 +523,11 @@ export function renderTravelBookings(main){
     // filters
     main.querySelectorAll('[data-flt]').forEach(el => {
       const ev = (el.tagName === 'SELECT' || el.type === 'date') ? 'change' : 'input';
-      el.addEventListener(ev, () => { state.filters[el.getAttribute('data-flt')] = el.value; const clr = q('#tb-clear'); if (clr) clr.disabled = !Object.values(state.filters).some(Boolean); renderList(); });
+      el.addEventListener(ev, () => { state.filters[el.getAttribute('data-flt')] = el.value; const clr = q('#tb-clear'); if (clr) clr.disabled = !Object.values(state.filters).some(Boolean); listReset(); });
     });
     wireFilterRange();
-    wireSort(main, state.sort, renderList);
-    const clr = q('#tb-clear'); if (clr) clr.addEventListener('click', () => { state.filters = emptyFilters(); render(); });
+    wireSort(main, state.sort, listReset);
+    const clr = q('#tb-clear'); if (clr) clr.addEventListener('click', () => { state.filters = emptyFilters(); state.page = 1; render(); });
     const exp = q('#tb-expand'); if (exp) exp.addEventListener('click', () => { state.expanded = !state.expanded; render(); });
     // detail drawer actions
     if (state.detail){

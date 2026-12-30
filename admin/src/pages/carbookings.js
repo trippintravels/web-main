@@ -6,6 +6,7 @@
 import { get, post, patch } from '@/api/client.js';
 import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
+import { paginate, wirePagination } from '@/components/pagination.js';
 import { promptBookingPdf } from '@/pdf/bookingpdf.js';
 import { promptBookingExport } from '@/export/bookingexport.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
@@ -57,7 +58,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const emptyFilters = () => ({ q:'', car:'', driver:'', duty:'', origin:'', pricing:'', status:'', from:'', to:'' });
 
 export function renderCarBookings(main){
-  const state = { rows: null, cars: [], drivers: [], err: null, form: null, detail: null, cancelId: null, filters: emptyFilters(), sort: DEFAULT_SORT(), expanded: false };
+  const state = { rows: null, cars: [], drivers: [], err: null, form: null, detail: null, cancelId: null, filters: emptyFilters(), sort: DEFAULT_SORT(), expanded: false, page: 1, pageSize: 10 };
+  const listReset = () => { state.page = 1; renderList(); };   // filters/sort/search changed → back to page 1
+  const pagerCbs = { onPage: (n) => { state.page = n; renderList(); }, onPageSize: (n) => { state.pageSize = n; state.page = 1; renderList(); } };
 
   function load(){
     state.rows = null; state.err = null; render();
@@ -262,7 +265,7 @@ export function renderCarBookings(main){
     else if (!state.rows.length) h += '<div class="tt-card"><div class="tt-empty">No car bookings yet — create your first above.</div></div>';
     else h += filterBar() + '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
       '<thead><tr><th>Passenger</th><th>Driver</th><th>Dates</th><th>Amount</th><th></th></tr></thead>' +
-      '<tbody id="cb-list"></tbody></table></div></div>';
+      '<tbody id="cb-list"></tbody></table></div></div><div class="tt-foot" id="cb-foot"></div>';
     main.innerHTML = h;
     wireChrome();
     if (state.rows && state.rows.length && !state.err) renderList();
@@ -356,7 +359,9 @@ export function renderCarBookings(main){
     const list = main.querySelector('#cb-list'); if (!list) return;
     const rows = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
     const cnt = main.querySelector('#cb-count'); if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' booking' : ' bookings') + ')';
-    list.innerHTML = rows.length ? rows.map(rowHtml).join('') : '<tr><td colspan="5"><div class="tt-empty">No bookings match these filters.</div></td></tr>';
+    const { slice, html } = paginate(rows, state);
+    list.innerHTML = rows.length ? slice.map(rowHtml).join('') : '<tr><td colspan="5"><div class="tt-empty">No bookings match these filters.</div></td></tr>';
+    const foot = main.querySelector('#cb-foot'); if (foot){ foot.innerHTML = html; wirePagination(foot, pagerCbs); }
     wireRows();
   }
 
@@ -443,12 +448,12 @@ export function renderCarBookings(main){
       el.addEventListener(ev, () => {
         state.filters[el.getAttribute('data-flt')] = el.value;
         const clr = q('#cb-clear'); if (clr) clr.disabled = !Object.values(state.filters).some(Boolean);
-        renderList();
+        listReset();
       });
     });
     wireFilterRange();
-    wireSort(main, state.sort, renderList);
-    const clr = q('#cb-clear'); if (clr) clr.addEventListener('click', () => { state.filters = emptyFilters(); render(); });
+    wireSort(main, state.sort, listReset);
+    const clr = q('#cb-clear'); if (clr) clr.addEventListener('click', () => { state.filters = emptyFilters(); state.page = 1; render(); });
     const exp = q('#cb-expand'); if (exp) exp.addEventListener('click', () => { state.expanded = !state.expanded; render(); });
     // detail drawer actions
     if (state.detail){
