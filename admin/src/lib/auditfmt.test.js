@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  fmtWhen, actionBadge, entityLabel, prettyField, fmtVal, parseChanges, parseMeta,
+  fmtWhen, actionBadge, entityLabel, actorLabel, prettyField, fmtVal, parseChanges, parseMeta,
   ACTIONS, ENTITIES,
 } from '@/lib/auditfmt.js';
 
@@ -49,6 +49,27 @@ describe('entityLabel', () => {
   });
   test('every listed entity has a mapping', () => {
     for (const e of ENTITIES) expect(entityLabel(e)).toBeTruthy();
+  });
+});
+
+describe('actorLabel', () => {
+  test('prefers the joined partner name', () => {
+    expect(actorLabel({ actor_name: 'Akash', actor_email: 'a@x.com' })).toBe('Akash');
+  });
+  test('falls back to the stored email when there is no name', () => {
+    expect(actorLabel({ actor_name: '', actor_email: 'a@x.com' })).toBe('a@x.com');
+  });
+  test('no identity + via=token (local dev) reads "Development Mode"', () => {
+    expect(actorLabel({ actor_name: '', actor_email: '', meta_json: '{"via":"token"}' })).toBe('Development Mode');
+    expect(actorLabel({ meta_json: { via: 'token' } })).toBe('Development Mode');
+  });
+  test('no identity + not the token path stays "Unknown"', () => {
+    expect(actorLabel({ actor_name: '', actor_email: '' })).toBe('Unknown');               // no meta at all
+    expect(actorLabel({ meta_json: '{"via":"access"}' })).toBe('Unknown');                  // access with no email (shouldn't happen, but honest)
+    expect(actorLabel({ meta_json: '{"ip":"1.2.3.4"}' })).toBe('Unknown');                  // old row, no via
+    expect(actorLabel({ meta_json: 'not json' })).toBe('Unknown');                          // unparseable meta
+    expect(actorLabel({})).toBe('Unknown');
+    expect(actorLabel(null)).toBe('Unknown');
   });
 });
 

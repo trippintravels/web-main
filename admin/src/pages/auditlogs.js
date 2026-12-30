@@ -10,7 +10,7 @@
 import { get } from '@/api/client.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
 import {
-  fmtWhen, actionBadge, entityLabel, fmtVal, parseChanges, parseMeta, ACTIONS, ENTITIES,
+  fmtWhen, actionBadge, entityLabel, actorLabel, fmtVal, parseChanges, parseMeta, ACTIONS, ENTITIES,
 } from '@/lib/auditfmt.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -66,7 +66,7 @@ export function renderAuditLogs(main) {
 
   function rowHtml(r) {
     const a = actionBadge(r.action);
-    const who = r.actor_name || r.actor_email || 'Unknown';
+    const who = actorLabel(r);
     const sub = r.actor_name && r.actor_email ? esc(r.actor_email) : '';
     const what = [entityLabel(r.entity), r.entity_label].filter(Boolean).map(esc).join(' ');
     return '<tr class="tt-row-click" data-rowopen="' + r.id + '">' +
@@ -80,7 +80,7 @@ export function renderAuditLogs(main) {
 
   function detailDrawer(r) {
     const a = actionBadge(r.action);
-    const who = r.actor_name ? esc(r.actor_name) + (r.actor_email ? ' · ' + esc(r.actor_email) : '') : (r.actor_email ? esc(r.actor_email) : 'Unknown');
+    const who = r.actor_name ? esc(r.actor_name) + (r.actor_email ? ' · ' + esc(r.actor_email) : '') : esc(actorLabel(r));
     const what = [entityLabel(r.entity), r.entity_label].filter(Boolean).map(esc).join(' ') + (r.entity_id ? ' <span class="tt-sub">#' + r.entity_id + '</span>' : '');
     const dl = (k, v) => '<div class="tt-dl"><span class="k">' + k + '</span><span class="v' + (v ? '' : ' muted') + '">' + (v || '—') + '</span></div>';
     const changes = parseChanges(r.changes_json);

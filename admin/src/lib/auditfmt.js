@@ -59,6 +59,19 @@ export function entityLabel(entity) {
   return ENTITY_LABEL[entity] || entity.replace(/_/g, ' ');
 }
 
+// The "who" label for a log row: the joined partner name, else the stored email. With
+// neither (no identity on the row), we disambiguate by HOW the request authenticated —
+// meta.via='token' is the local-dev bearer-token path → "Development Mode"; anything else
+// stays "Unknown" (prod always carries a verified Access email, so an actor-less prod row
+// is genuinely unattributable). Older rows predate meta.via and correctly read "Unknown".
+export function actorLabel(row) {
+  if (!row) return 'Unknown';
+  if (row.actor_name) return row.actor_name;
+  if (row.actor_email) return row.actor_email;
+  const meta = parseMeta(row.meta_json);
+  return meta && meta.via === 'token' ? 'Development Mode' : 'Unknown';
+}
+
 // 'cost_except_car' → 'Cost except car'; strips the leading '_' on synthetic keys
 // (_hotels, _car_booking, …) so they read as plain words.
 export function prettyField(key) {
