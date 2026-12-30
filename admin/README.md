@@ -49,8 +49,10 @@ marketing site's form). An **Audit log** of every mutating action is reached fro
 top-bar account menu (not the sidebar).
 
 The admin also carries a light/dark theme, clean per-screen URLs (deep-link + refresh
-survive), CSV export on both booking screens, and click-to-open read-only detail drawers
-on the dense list screens. See `docs-internal/ARCHITECTURE.md` for the full feature detail
+survive), CSV export on both booking screens, click-to-open read-only detail drawers
+on the dense list screens, and a one-click **WhatsApp reach-out** (free click-to-chat with
+a pre-filled message, on enquiries, travellers and bookings). See
+`docs-internal/ARCHITECTURE.md` for the full feature detail
 and `docs-internal/MONEY_FLOW.md` / `MONEY_RULES.md` for the settlement model.
 
 ## Develop and build

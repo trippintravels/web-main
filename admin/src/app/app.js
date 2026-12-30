@@ -16,6 +16,7 @@ import { renderMoneyFlow } from '@/pages/moneyflow.js';
 import { renderAuditLogs } from '@/pages/auditlogs.js';
 import { setCurrentUser } from '@/app/session.js';
 import { initDatePickers } from '@/components/datepicker.js';
+import { initScrollFades } from '@/components/scrollfade.js';
 import { toggleTheme, currentTheme } from '@/app/theme.js';
 import { keyFromPath, pathFromKey } from '@/app/router.js';
 
@@ -23,7 +24,7 @@ export const SHELL_HTML = `<div class="tt">
   <div class="tt-top">
     <div class="tt-brand">
       <button class="tt-burger" id="tt-burger" aria-label="Open menu">${svg(I.menu)}</button>
-      <span class="tt-logo"></span><span class="tt-word">TRIPPIN'&nbsp;TRAVELS</span>
+      <button class="tt-brand-home" id="tt-brand-home" aria-label="Go to dashboard"><span class="tt-logo"></span><span class="tt-word">TRIPPIN'&nbsp;TRAVELS</span></button>
     </div>
     <div class="tt-acct-top" id="tt-acct-top"></div>
   </div>
@@ -223,6 +224,8 @@ export function initApp(){
   buildAccount();
   const b = document.getElementById('tt-burger'); if (b) b.addEventListener('click', openMenu);
   const sc = document.getElementById('tt-scrim'); if (sc) sc.addEventListener('click', closeMenu);
+  // The top-bar logo + wordmark is a home link back to the dashboard.
+  const home = document.getElementById('tt-brand-home'); if (home) home.addEventListener('click', () => { navigate('dashboard'); closeMenu(); });
   // screens (e.g. dashboard action links) request navigation via a tt-nav event
   document.addEventListener('tt-nav', (e) => { const k = e.detail; if (k && NAV.some(g => g.items.some(it => it.k === k))) { navigate(k); closeMenu(); } });
   resolveAccount();   // prod: swap "Administrator" for the signed-in partner's first name
@@ -237,4 +240,6 @@ export function initApp(){
   show(bootKey);
   // Cover native date inputs with a cross-browser skin, now and on every later render.
   initDatePickers(document.getElementById('tt-main'));
+  // Fade the edges of horizontally-scrollable tables to signal more content sideways.
+  initScrollFades(document.getElementById('tt-main'));
 }

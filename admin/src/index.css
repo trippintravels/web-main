@@ -19,6 +19,10 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-top{display:flex; align-items:center; justify-content:space-between; padding:12px 22px;
   border-bottom:1px solid var(--tt-line); background:var(--tt-paper);}
 #dash-root .tt-brand{display:flex; align-items:center; gap:12px;}
+#dash-root .tt-brand-home{display:flex; align-items:center; gap:12px; padding:0; margin:0; border:0; background:none;
+  font:inherit; color:inherit; cursor:pointer; border-radius:var(--tt-r-sm); -webkit-tap-highlight-color:transparent;}
+#dash-root .tt-brand-home:hover{opacity:.85;}
+#dash-root .tt-brand-home:focus-visible{outline:2px solid var(--tt-terra); outline-offset:3px;}
 #dash-root .tt-mono{width:34px; height:34px; border-radius:50%; display:grid; place-items:center; flex:none;
   border:1px solid var(--tt-line-strong); color:var(--tt-ink); font-family:var(--tt-serif); font-size:13px; letter-spacing:.02em;
   background:var(--tt-cream-2);}
@@ -92,6 +96,17 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-check{display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--tt-ink-2); cursor:pointer;}
 #dash-root .tt-check input{width:16px; height:16px; accent-color:var(--tt-terra);}
 #dash-root .tt-scrollx{overflow-x:auto;}
+/* Horizontal-scroll affordance: when a table is wider than the screen, fade its content under
+   a soft white gradient at whichever edge still hides content — right while more is off-screen
+   right, left once scrolled from the start, both in the middle, none at an end or when it fits.
+   The mask is anchored to the visible box (not the scrolled content), so the fade stays pinned
+   to the edges; the sx-l / sx-r classes are toggled from the live scroll position (scrollfade.js).
+   Fade width is ≤20% of the row and caps at 52px. Self-gating: no class → no mask → no effect
+   (so wide screens with no overflow are untouched). */
+#dash-root .tt-scrollx{--sx-f:min(20%,52px);}
+#dash-root .tt-scrollx.sx-r:not(.sx-l){-webkit-mask-image:linear-gradient(to right,#000 calc(100% - var(--sx-f)),transparent); mask-image:linear-gradient(to right,#000 calc(100% - var(--sx-f)),transparent);}
+#dash-root .tt-scrollx.sx-l:not(.sx-r){-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--sx-f)); mask-image:linear-gradient(to right,transparent,#000 var(--sx-f));}
+#dash-root .tt-scrollx.sx-l.sx-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--sx-f),#000 calc(100% - var(--sx-f)),transparent); mask-image:linear-gradient(to right,transparent,#000 var(--sx-f),#000 calc(100% - var(--sx-f)),transparent);}
 #dash-root .tt-hint{font-weight:400; color:var(--tt-faint); font-size:11px;}
 #dash-root .tt-plist{display:flex; flex-direction:column;}
 #dash-root .tt-prow{display:flex; align-items:center; gap:14px; padding:13px 2px; border-bottom:1px solid var(--tt-line-2); flex-wrap:wrap;}
@@ -205,6 +220,12 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
    The calendar-picker indicator is left native — recolouring it renders muddy in Safari. */
 #dash-root .tt-mb-custom input[type="date"]{box-sizing:border-box; height:30px; padding:5px 10px; font-size:13px; border:1px solid var(--tt-line); border-radius:8px; background:var(--tt-paper); color:var(--tt-ink);}
 #dash-root .tt-mb-custom .tt-date-face{padding:5px 10px; font-size:13px; border-radius:8px;}
+/* Clamp the native date input to the skin box so mobile Safari's larger intrinsic date
+   control can't poke out past the cosmetic face (the "double box" seen on iOS/iPad). The
+   skin gets an explicit height (the absolute input no longer sizes it) and clips the overflow;
+   min-width:0 lets the input shrink below its intrinsic content width. Desktop is unchanged. */
+#dash-root .tt-mb-custom .tt-date-skin{height:30px; overflow:hidden;}
+#dash-root .tt-mb-custom .tt-date-skin input[type="date"]{position:absolute; inset:0; width:100%; height:100%; min-width:0; min-height:0;}
 #dash-root .tt-mb-apply{box-sizing:border-box; height:30px; font-size:12px; font-weight:650; color:var(--tt-terra); background:var(--tt-paper); border:1px solid var(--tt-terra); border-radius:8px; padding:0 12px; cursor:pointer;}
 #dash-root .tt-mb-apply:hover{background:var(--tt-cream-2);}
 #dash-root .tt-mb-clear{display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-ink-2); border-radius:8px; cursor:pointer; font-size:11px;}
@@ -214,6 +235,18 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
    Apply/✕ button left of the cluster's right edge (keeps it flush with the rightmost tile) */
 #dash-root .tt-mb-err:empty{display:none;}
 #dash-root .tt-mb-note{flex-basis:100%; font-size:12px; color:var(--tt-muted); margin-top:1px; text-align:right;}
+/* Mobile: the inline custom-range cluster (label · two dates · Apply · ✕) is too wide for a
+   phone, so stack it — the label on its own line, the two date fields sharing the next line,
+   then Apply (full-width) + ✕ on the last. Fields grow to a touch-friendly 36px. */
+@media (max-width:560px){
+  #dash-root .tt-mb-custom{margin-left:0; width:100%; row-gap:9px;}
+  #dash-root .tt-mb-clabel{flex-basis:100%;}
+  #dash-root .tt-mb-custom .tt-date-skin{flex:1 1 42%; width:auto; height:36px;}
+  #dash-root .tt-mb-custom .tt-date-face{height:36px;}
+  #dash-root .tt-mb-apply{flex:1 1 auto; height:36px;}
+  #dash-root .tt-mb-clear{flex:0 0 auto; width:36px; height:36px;}
+  #dash-root .tt-mb-note{text-align:left;}
+}
 /* prime tiles are clickable → a read-only detail drawer (openModal) */
 #dash-root .tt-prime-click{cursor:pointer; transition:border-color .12s, box-shadow .12s;}
 #dash-root .tt-prime-click:hover{border-color:var(--tt-terra); box-shadow:var(--tt-sh);}
@@ -500,6 +533,10 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 }
 /* ---- responsive ---- */
 @media (max-width:1040px){ #dash-root .tt-side{width:210px;} #dash-root .tt-stats{grid-template-columns:repeat(3,1fr);} }
+/* The 6 prime tiles only fit six-across on a wide screen — each needs ~170px for its 38px value.
+   Below that they cram and clip (values like "₹62,3…", truncated titles), so drop to a clean 3×2
+   (then 2, then 1 below). Must precede the ≤640px block so that rule's 2-col still wins there. */
+@media (max-width:1439px){ #dash-root .tt-primes{grid-template-columns:repeat(3,1fr);} }
 @media (max-width:860px){
   #dash-root .tt-burger{display:inline-flex;}
   #dash-root .tt-side{display:block; position:fixed; top:0; left:0; bottom:0; width:264px; z-index:60; padding:18px 16px;
@@ -514,7 +551,12 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 @media (max-width:640px){
   #dash-root .tt-primes{grid-template-columns:1fr 1fr;}
   #dash-root .tt-stats{grid-template-columns:1fr 1fr;} #dash-root .tt-main{padding:18px 15px 24px;} #dash-root .tt-h1{font-size:25px;}
-  #dash-root .tt-aitem{flex-wrap:wrap;} #dash-root .tt-atag{order:3;} #dash-root .tt-aact{order:4; margin-left:auto;}
+  #dash-root .tt-aitem{flex-wrap:wrap;} #dash-root .tt-atag{order:3;}
+  /* The action button always drops to its own full-width line. Otherwise the body (flex-basis:0)
+     collapses to near-zero — and its title/subtitle break character-by-character — for any item
+     whose button + pill happen to fit beside it on one line at the current viewport width. */
+  #dash-root .tt-aact{order:4; flex:1 1 100%; margin-left:0;}
+  #dash-root .tt-aact .tt-abtn{width:100%;}
 }
 @media (max-width:420px){ #dash-root .tt-primes{grid-template-columns:1fr;} #dash-root .tt-stats{grid-template-columns:1fr;} }
 
@@ -547,7 +589,12 @@ html.tt-fm-lock, html.tt-fm-lock body{overflow:hidden;}
 
 @media (max-width:640px){
   #dash-root .tt-fm-ov{align-items:flex-end; justify-content:center; padding:0;}
-  #dash-root .tt-fm, #dash-root .tt-fm.tt-fm-wide{width:100%; max-width:none; height:auto; max-height:92vh; border:none; border-radius:18px 18px 0 0; animation:tt-fm-up .22s cubic-bezier(.2,.7,.2,1);}
+  /* max-height uses dvh (the *currently visible* viewport, URL bar included), not vh. On iOS
+     vh is the large viewport (URL bar hidden); at the top of the page the URL bar is showing, so
+     a 92vh bottom-anchored sheet is taller than the visible area and its top (header/grab-handle)
+     is pushed off-screen above. dvh tracks the visible height so the sheet always fits. vh first
+     as a fallback for very old engines without dvh. */
+  #dash-root .tt-fm, #dash-root .tt-fm.tt-fm-wide{width:100%; max-width:none; height:auto; max-height:92vh; max-height:92dvh; border:none; border-radius:18px 18px 0 0; animation:tt-fm-up .22s cubic-bezier(.2,.7,.2,1);}
   #dash-root .tt-fm-grab{display:block; width:40px; height:4px; border-radius:3px; background:var(--tt-line); margin:8px auto 0; flex:0 0 auto; cursor:grab;}
   #dash-root .tt-fm-hd{padding:10px 16px 14px; touch-action:none;}
   #dash-root .tt-fm-ft{padding:12px 16px calc(12px + env(safe-area-inset-bottom));}
