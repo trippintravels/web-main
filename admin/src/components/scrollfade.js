@@ -29,6 +29,7 @@ function enhanceOne(el) {
     el.classList.toggle('sx-r', x < max - 1);
   };
 
+  el.__sxUpdate = update;                       // so the observer can re-check after content changes
   el.addEventListener('scroll', update, { passive: true });
   if (typeof ResizeObserver !== 'undefined') {
     const ro = new ResizeObserver(update);     // width changes (rotate, column reflow) re-evaluate
@@ -50,9 +51,16 @@ export function initScrollFades(main) {
   enhanceScrollFades(main);
   if (observer) return; // one observer app-wide
   observer = new MutationObserver((muts) => {
+    const touched = new Set();
     for (const mu of muts) {
       if (mu.addedNodes) mu.addedNodes.forEach((n) => enhanceScrollFades(n));
+      // A scroller's content can arrive after it's enhanced (e.g. the dashboard activity
+      // table is injected into an already-rendered wrapper). Re-evaluate its overflow when
+      // anything inside it changes, so the fade appears without needing a scroll/resize.
+      const host = mu.target && mu.target.closest ? mu.target.closest('.tt-scrollx') : null;
+      if (host && host.__sxUpdate) touched.add(host);
     }
+    if (touched.size) requestAnimationFrame(() => touched.forEach((h) => h.__sxUpdate()));
   });
   observer.observe(main, { childList: true, subtree: true });
 }

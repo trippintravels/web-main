@@ -101,9 +101,9 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
    right, left once scrolled from the start, both in the middle, none at an end or when it fits.
    The mask is anchored to the visible box (not the scrolled content), so the fade stays pinned
    to the edges; the sx-l / sx-r classes are toggled from the live scroll position (scrollfade.js).
-   Fade width is ≤20% of the row and caps at 52px. Self-gating: no class → no mask → no effect
+   Fade width is ≤30% of the row and caps at 96px. Self-gating: no class → no mask → no effect
    (so wide screens with no overflow are untouched). */
-#dash-root .tt-scrollx{--sx-f:min(20%,52px);}
+#dash-root .tt-scrollx{--sx-f:min(30%,96px);}
 #dash-root .tt-scrollx.sx-r:not(.sx-l){-webkit-mask-image:linear-gradient(to right,#000 calc(100% - var(--sx-f)),transparent); mask-image:linear-gradient(to right,#000 calc(100% - var(--sx-f)),transparent);}
 #dash-root .tt-scrollx.sx-l:not(.sx-r){-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--sx-f)); mask-image:linear-gradient(to right,transparent,#000 var(--sx-f));}
 #dash-root .tt-scrollx.sx-l.sx-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--sx-f),#000 calc(100% - var(--sx-f)),transparent); mask-image:linear-gradient(to right,transparent,#000 var(--sx-f),#000 calc(100% - var(--sx-f)),transparent);}

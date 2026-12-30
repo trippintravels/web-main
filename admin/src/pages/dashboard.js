@@ -72,7 +72,7 @@ const DASH_MAIN = `
       <div class="tt-row">
         <div class="tt-card">
           <div class="tt-cardhd"><h2>Recent activity</h2><span class="tt-link" data-nav="travel">All bookings</span></div>
-          <div style="margin-top:12px; overflow-x:auto;"><div id="activity"></div></div>
+          <div class="tt-scrollx" style="margin-top:12px;"><div id="activity"></div></div>
         </div>
         <div class="tt-card">
           <div class="tt-cardhd"><h2>Upcoming departures</h2></div>
