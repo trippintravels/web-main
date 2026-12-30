@@ -61,8 +61,19 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 /* Date fields keep the native <input type="date"> (value, change, min/max, showPicker all
  * intact) but a cosmetic skin covers its RESTING look so it renders identically in every
  * browser; the skin hides on focus so native typing/picker show through. See datepicker.js. */
-#dash-root .tt-date-skin{position:relative; display:block; width:100%;}
-#dash-root .tt-date-skin input[type="date"]{width:100%;}
+/* `overflow:hidden` + the input's `min-width:0` clamp the native control to the skin box
+   EVERYWHERE: on mobile Safari an `input[type=date]` has a larger intrinsic size than the CSS
+   width it's given, so without this it pokes past the cosmetic face — the "double box" (seen on
+   the dashboard custom range, booking-form dates, filter-bar + audit From/To, doc-expiry pickers…).
+   The input stays in-flow so it still sizes the skin per context (no fixed height needed); min-width:0
+   lets it shrink to the skin, overflow:hidden clips any residual. Desktop is unchanged. */
+#dash-root .tt-date-skin{position:relative; display:block; width:100%; overflow:hidden;}
+#dash-root .tt-date-skin input[type="date"]{width:100%; min-width:0; box-sizing:border-box;}
+/* A native date control sizes its own height per engine (notably shorter on iOS), so a skinned
+   date field inside a `.tt-field` can render shorter than the text inputs / selects beside it.
+   Pin it to the shared 38px so the row stays even. Scoped to `.tt-field` → the dashboard month
+   bar (its own 30px variant) is untouched. */
+#dash-root .tt-field .tt-date-skin input[type="date"]{height:38px;}
 #dash-root .tt-date-face{position:absolute; inset:0; display:flex; align-items:center; justify-content:space-between; gap:8px;
   padding:9px 11px; border:1px solid var(--tt-line); border-radius:9px; background:var(--tt-paper); color:var(--tt-ink);
   font-size:14px; line-height:1.2; pointer-events:none; overflow:hidden;}
@@ -137,6 +148,10 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-acct-btn{display:flex; align-items:center; gap:10px; background:none; border:0; cursor:pointer;
   padding:4px 5px 4px 16px; border-radius:999px; font-family:inherit; color:inherit;}
 #dash-root .tt-acct-btn:hover{background:var(--tt-cream-3);}
+/* On phones the greeting is hidden, so the button's wide left padding (meant to space that
+   greeting) made the rounded hover fill bleed out to the left of the lone avatar. Even it up so
+   the hover is a neat ring around the circle. Placed after the base rule to win on source order. */
+@media (max-width:640px){ #dash-root .tt-acct-btn{padding:4px;} }
 #dash-root .tt-acct-menu{position:absolute; right:0; top:calc(100% + 8px); min-width:168px; z-index:60;
   background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r-sm);
   box-shadow:0 10px 28px oklch(21% 0.025 258 / 0.16); padding:6px;}
@@ -417,6 +432,20 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 @media (max-width:620px){ #dash-root .tt-hotelrow{grid-template-columns:1fr 1fr auto;} #dash-root .tt-hotelrow input:first-child{grid-column:1 / -1;} }
 #dash-root .tt-fhdr{font-family:var(--tt-serif); font-size:16px; font-weight:600; color:var(--tt-ink); margin-bottom:10px;}
 #dash-root .tt-fhdr .tt-asub{font-family:var(--tt-sans); font-weight:400; margin:0 0 0 4px;}
+/* Filter bar collapses behind its header on phones (components/filtercollapse.js injects the
+   chevron). Desktop is unchanged: the chevron is hidden and the bar always shows. */
+#dash-root .tt-fchev{display:none; margin-left:auto; flex:0 0 auto; align-items:center; justify-content:center;
+  width:30px; height:30px; padding:0; border:0; background:none; color:var(--tt-muted); cursor:pointer;
+  border-radius:8px; transition:background .15s;}
+#dash-root .tt-fchev:hover{background:var(--tt-cream-2);}
+#dash-root .tt-fchev svg{transition:transform .2s ease;}
+@media (max-width:640px){
+  #dash-root .tt-fhdr{display:flex; align-items:center; cursor:pointer;}
+  #dash-root .tt-fchev{display:inline-flex;}
+  #dash-root .tt-fhdr.is-fcollapsed{margin-bottom:0;}
+  #dash-root .tt-fhdr.is-fcollapsed + .tt-fbar{display:none;}
+  #dash-root .tt-fhdr:not(.is-fcollapsed) .tt-fchev svg{transform:rotate(180deg);}
+}
 @media (max-width:420px){
   #dash-root .tt-fbar .tt-field{flex:1 1 140px;}
   #dash-root .tt-fbar .tt-field input, #dash-root .tt-fbar .tt-field select, #dash-root .tt-fbar .tt-fltwide input{width:100%;}
@@ -655,10 +684,7 @@ html[data-theme="dark"] #dash-root select.mf-inp{
 /* ---- audit log ---- */
 /* 'sky' badge (also used by the login/upload actions); mirrors .enq-pill.s-contacted */
 #dash-root .tt-badge.sky{background:var(--tt-sky-tint); color:var(--tt-sky);}
-#dash-root .au-filters{display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px; margin-bottom:14px;}
-#dash-root .au-filters .tt-field{min-width:150px;}
-#dash-root .au-filters .au-search{flex:1 1 220px; min-width:180px;}
-#dash-root .au-filters #au-clear{margin-left:auto;}
+/* audit-log filters now reuse the shared .tt-cbfilters / .tt-fhdr / .tt-fbar shell (see auditlogs.js) */
 #dash-root .au-sum{max-width:460px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--tt-ink-2);}
 #dash-root .au-foot{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 2px; flex-wrap:wrap;}
 #dash-root .au-group{font-size:12px; font-weight:700; letter-spacing:.02em; color:var(--tt-muted); margin:16px 0 8px;}

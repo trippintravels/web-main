@@ -54,14 +54,17 @@ export function renderAuditLogs(main) {
     const f = state.filters;
     const actionOpts = opt('', 'All actions', f.action) + ACTIONS.map((a) => opt(a, actionBadge(a).label, f.action)).join('');
     const entityOpts = opt('', 'All types', f.entity) + ENTITIES.map((e) => opt(e, entityLabel(e), f.entity)).join('');
-    return '<div class="tt-card au-filters">' +
+    const anyActive = Object.values(f).some(Boolean);
+    // Same shell as the booking/travellers filters: a `.tt-fhdr` header + its sibling `.tt-fbar`,
+    // so components/filtercollapse.js gives it the mobile collapse chevron for free.
+    const items =
+      '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-flt="q" value="' + esc(f.q) + '" placeholder="who / what / summary"></label>' +
       '<label class="tt-field"><span>Action</span><select data-flt="action">' + actionOpts + '</select></label>' +
       '<label class="tt-field"><span>Type</span><select data-flt="entity">' + entityOpts + '</select></label>' +
-      '<label class="tt-field au-search"><span>Search</span><input type="text" data-flt="q" value="' + esc(f.q) + '" placeholder="who / what / summary"></label>' +
       '<label class="tt-field"><span>From</span><input type="date" data-flt="from" value="' + esc(f.from) + '"></label>' +
       '<label class="tt-field"><span>To</span><input type="date" data-flt="to" value="' + esc(f.to) + '"></label>' +
-      '<button class="tt-btn ghost" id="au-clear">Clear</button>' +
-      '</div>';
+      '<button class="tt-abtn soft tt-fmorebtn" id="au-clear"' + (anyActive ? '' : ' disabled') + '>Reset filters</button>';
+    return '<div class="tt-cbfilters"><div class="tt-fhdr">Filters</div><div class="tt-fbar">' + items + '</div></div>';
   }
 
   function rowHtml(r) {
@@ -150,6 +153,8 @@ export function renderAuditLogs(main) {
       const evName = el.tagName === 'INPUT' && el.type === 'text' ? 'input' : 'change';
       el.addEventListener(evName, () => {
         state.filters[k] = el.value || '';
+        // filter changes reload the list only (no render), so toggle Reset's enabled state by hand
+        const c = main.querySelector('#au-clear'); if (c) c.disabled = !Object.values(state.filters).some(Boolean);
         if (evName === 'input') { clearTimeout(t); t = setTimeout(() => load({}), 350); }
         else load({});
       });

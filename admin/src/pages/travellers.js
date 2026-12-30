@@ -198,7 +198,7 @@ export function renderTravellers(main){
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.rows) h += '<div class="tt-card"><div class="tt-empty">brewing…</div></div>';
     else {
-      h += '<div class="tt-cbfilters"><div class="tt-fhdr">Travellers <span class="tt-asub" id="tv-count"></span></div>' +
+      h += '<div class="tt-cbfilters"><div class="tt-fhdr">Filters <span class="tt-asub" id="tv-count"></span></div>' +
         '<div class="tt-fbar">' +
           '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-tq value="' + esc(state.q) + '" placeholder="Name or phone…"></label>' +
           sortField(SORT_OPTS, state.sort) +

@@ -17,6 +17,7 @@ import { renderAuditLogs } from '@/pages/auditlogs.js';
 import { setCurrentUser } from '@/app/session.js';
 import { initDatePickers } from '@/components/datepicker.js';
 import { initScrollFades } from '@/components/scrollfade.js';
+import { initFilterCollapse } from '@/components/filtercollapse.js';
 import { toggleTheme, currentTheme } from '@/app/theme.js';
 import { keyFromPath, pathFromKey } from '@/app/router.js';
 
@@ -242,4 +243,6 @@ export function initApp(){
   initDatePickers(document.getElementById('tt-main'));
   // Fade the edges of horizontally-scrollable tables to signal more content sideways.
   initScrollFades(document.getElementById('tt-main'));
+  // On phones, collapse each screen's filter bar behind a chevron so the table isn't pushed down.
+  initFilterCollapse(document.getElementById('tt-main'));
 }
