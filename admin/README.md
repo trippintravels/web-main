@@ -26,11 +26,12 @@ no CSS framework; the design system is plain CSS scoped to the app root.
 
 ```
 admin/src/
-├── app/            shell, client-side router, mount, session
+├── app/            shell, URL client-side router, mount, session, theme (light/dark)
 ├── pages/          one module per screen (dashboard, bookings, payments, …)
-├── components/     shared UI (modal, sort control, icon set)
-├── lib/            pure compute (dashboard math, settlement engine) — unit-tested
+├── components/     shared UI (modal, sort control, date picker, icon set)
+├── lib/            pure compute (dashboard math, settlement engine, audit + CSV formatting) — unit-tested
 ├── api/            fetch client (get/post/patch/del + file upload/fetch/delete)
+├── export/         the CSV export drawer flow shared by the two booking screens
 ├── pdf/            PDF generation (booking confirmations, settlement breakdowns)
 ├── design-system/  design tokens + motion
 └── index.css       component styles (imports the design system)
@@ -41,8 +42,16 @@ pure logic in `lib/`, `api/` and `app/` is covered by **Vitest** unit tests (`np
 
 ## Screens
 
-Dashboard, Partners, Cars, Drivers, Car bookings, Travel bookings, Payments, Expenses,
-Settlements, and Enquiries (public enquiries forwarded from the marketing site's form).
+Dashboard, Partners, Cars, Drivers, Car bookings, Travel bookings, Payments, Travellers
+(a customer registry directory), Expenses, Settlements, How money flows (a read-only
+explainer + settlement simulator), and Enquiries (public enquiries forwarded from the
+marketing site's form). An **Audit log** of every mutating action is reached from the
+top-bar account menu (not the sidebar).
+
+The admin also carries a light/dark theme, clean per-screen URLs (deep-link + refresh
+survive), CSV export on both booking screens, and click-to-open read-only detail drawers
+on the dense list screens. See `docs-internal/ARCHITECTURE.md` for the full feature detail
+and `docs-internal/MONEY_FLOW.md` / `MONEY_RULES.md` for the settlement model.
 
 ## Develop and build
 
@@ -54,8 +63,10 @@ npm run build      # → dist/
 npm run preview    # serve the build locally
 ```
 
-Local dev reads a `.env.local` (not committed) for the API base URL and the dev bearer
-token (`VITE_API_BASE`, `VITE_ADMIN_TOKEN`).
+Local dev reads env files (not committed): `.env.local` holds the API base URL
+(`VITE_API_BASE`), and `.env.development.local` holds the dev bearer token
+(`VITE_ADMIN_TOKEN`, dev-mode only). In production the bundle ships **no token** and
+authenticates via the Cloudflare Access JWT.
 
 Worker deployment and database migrations are handled from `../worker/` with `wrangler`.
 
