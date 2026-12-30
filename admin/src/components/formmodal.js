@@ -9,9 +9,9 @@
 // module only changes layout + close behaviour. (#tt-main is position:relative with no
 // transform/filter, so position:fixed still anchors to the viewport.)
 //
-// Close model (product decision): Esc, the header ×, and the form's own Cancel button
-// all close + discard; the dim backdrop is INERT (guards against accidental data loss);
-// on mobile the drawer can also be swiped down past a threshold.
+// Close model (product decision): Esc, the header ×, the form's own Cancel button, and a
+// click on the dim backdrop (anywhere outside the dialog) all close + discard; on mobile
+// the drawer can also be swiped down past a threshold.
 
 const X_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
@@ -38,8 +38,8 @@ export function formModal({ title, body, footer, wide }) {
 }
 
 // Imperative modal for standalone flows not driven by a screen's render loop — e.g. the
-// post-save PDF prompt. Same shell/look/behaviour as the form modals (Esc + × close,
-// inert backdrop, scroll-lock, mobile swipe-down). Returns { el, setContent, close }:
+// post-save PDF prompt. Same shell/look/behaviour as the form modals (Esc + × + backdrop
+// click close, scroll-lock, mobile swipe-down). Returns { el, setContent, close }:
 // multi-step flows call setContent(title, body, footer) to swap steps IN PLACE, so it is
 // always one overlay, never stacked. Opened after the form modal has closed.
 export function openModal({ title, body, footer, onClose }) {
@@ -60,7 +60,10 @@ export function openModal({ title, body, footer, onClose }) {
   };
   const onKey = (e) => { if (e.key === 'Escape') { e.preventDefault(); close(); } };
   document.addEventListener('keydown', onKey);
-  // backdrop stays inert (no close on overlay click), matching the form modals.
+  // A click on the dim backdrop (outside the dialog) closes too, matching the form modals.
+  // Guarded to e.target === ov; setContent() rewrites ov's innerHTML, not ov itself, so
+  // this listener (bound to the stable ov element) survives step swaps.
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
 
   const wire = () => {
     const x = ov.querySelector('[data-fm-x]'); if (x) x.onclick = (e) => { e.preventDefault(); close(); };
@@ -102,9 +105,14 @@ export function syncFormModal(main, opts) {
   }
   document.documentElement.classList.add('tt-fm-lock');
 
-  // Esc closes (desktop); backdrop stays inert (no listener on the overlay element).
+  // Esc closes (desktop).
   escHandler = function (e) { if (e.key === 'Escape') { e.preventDefault(); onClose(); } };
   document.addEventListener('keydown', escHandler);
+
+  // A click on the dim backdrop (outside the dialog) closes + discards, like Esc / ×.
+  // Guarded to e.target === ov so clicks inside the dialog never close it; ov is recreated
+  // on each structural re-render, so (re)binding here every call keeps the live element wired.
+  ov.onclick = function (e) { if (e.target === ov) onClose(); };
 
   // Header × (the screen wires its own Cancel button to the same close).
   const x = ov.querySelector('[data-fm-x]');
