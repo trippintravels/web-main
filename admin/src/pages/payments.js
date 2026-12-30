@@ -177,7 +177,7 @@ export function renderPayments(main){
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
     else if (!state.travel) h += '<div class="tt-card"><div class="tt-empty">Loading…</div></div>';
     else {
-      h += '<div class="tt-cbfilters"><div class="tt-fhdr">Payments <span class="tt-asub" id="pm-count"></span></div>' +
+      h += '<div class="tt-cbfilters"><div class="tt-fhdr">Filters <span class="tt-asub" id="pm-count"></span></div>' +
         '<div class="tt-fbar">' + sortField(SORT_OPTS, state.sort) + '<label class="tt-field tt-fltwide"><span>Search</span><input type="text" data-pq value="' + esc(state.q) + '" placeholder="booking, note, date, amount…"></label></div></div>' +
         '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +
           '<thead><tr><th>Amount</th><th>Type</th><th>Booking</th><th>Received</th><th>Note</th><th></th></tr></thead>' +
