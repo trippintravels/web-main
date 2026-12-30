@@ -50,8 +50,9 @@ top-bar account menu (not the sidebar).
 
 The admin also carries a light/dark theme, clean per-screen URLs (deep-link + refresh
 survive), CSV export on both booking screens, click-to-open read-only detail drawers
-on the dense list screens, and a one-click **WhatsApp reach-out** (free click-to-chat with
-a pre-filled message, on enquiries, travellers and bookings).
+on the dense list screens, a one-click **WhatsApp reach-out** (free click-to-chat with
+a pre-filled message, on enquiries, travellers and bookings), and a shared **numbered
+pager** on every list screen (the audit log pages server-side; the rest page in-memory).
 
 The admin is **responsive down to phone widths** — it's used on phones in the field, so new
 UI must be built mobile-aware and checked at narrow widths (see `docs-internal/ARCHITECTURE.md`

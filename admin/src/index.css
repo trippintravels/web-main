@@ -723,12 +723,12 @@ html[data-theme="dark"] #dash-root select.tt-pager-rows{
   /* Phones: stack into one tidy centred column instead of wrapping three groups with
      space-between (which looked crooked). The numbered buttons collapse to the four
      arrows — the "page N of M" jump box still gives direct access — so the control row
-     never wraps, and the tap targets grow. */
+     never wraps. Controls stay at their base size (34px, matching the .tt-btn buttons). */
   #dash-root .tt-pager{flex-direction:column; align-items:center; gap:14px;}
-  #dash-root .tt-pager-nav{order:-1; gap:10px;}
+  #dash-root .tt-pager-nav{order:-1; gap:8px;}
   #dash-root .tt-pager-nav .tt-pg-num, #dash-root .tt-pager-nav .tt-pg-gap{display:none;}
-  #dash-root .tt-pg-btn{min-width:40px; height:40px; font-size:17px;}
-  #dash-root .tt-pg-jump{width:52px; height:34px;}
+  /* keep the controls the same size as the .tt-btn action buttons (Export / New booking),
+     not the enlarged touch targets — base 34px height, 13px text. */
 }
 #dash-root .au-group{font-size:12px; font-weight:700; letter-spacing:.02em; color:var(--tt-muted); margin:16px 0 8px;}
 #dash-root .au-changes{display:flex; flex-direction:column; gap:1px; background:var(--tt-line); border:1px solid var(--tt-line); border-radius:10px; overflow:hidden;}
