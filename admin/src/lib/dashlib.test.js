@@ -165,7 +165,7 @@ describe('custom date-range scope for the prime tiles', () => {
 
   test('sums the five figures over an exact day span, by trip date and fully-paid date', () => {
     const D = computeD(data, null, { from: '2026-10-01', to: '2026-10-31' });
-    expect(D.primeRange).toEqual({ from: '2026-10-01', to: '2026-10-31' });
+    expect(D.primeRange).toEqual({ from: '2026-10-01', to: '2026-10-31', all: false });
     expect(D.primes[0].value).toBe('1');        // one travel trip in Oct (by trip date)
     expect(D.primes[1].value).toBe('1');        // one car hire in Oct
     expect(D.primes[2].value).toBe('₹10,000');  // T1 fully paid 20 Oct; C1's cash lands in Nov
@@ -196,5 +196,21 @@ describe('custom date-range scope for the prime tiles', () => {
     const D = computeD(data);
     expect(D.primeRange).toBe(null);
     expect(Array.isArray(D.primes[2].series)).toBe(true);
+  });
+
+  test('all-time scope (unbounded range) sums every booking/payment across months', () => {
+    const D = computeD(data, null, { from: '0000-01-01', to: '9999-12-31', all: true });
+    expect(D.primeRange).toEqual({ from: '0000-01-01', to: '9999-12-31', all: true });
+    expect(D.primes[0].value).toBe('1');         // the one travel trip
+    expect(D.primes[1].value).toBe('1');         // the one car hire
+    expect(D.primes[2].value).toBe('₹14,000');   // both bookings fully paid (Oct + Nov)
+    expect(D.primes[3].value).toBe('₹12,000');   // 8000 travel net + 4000 car net
+    expect(D.primes[4].value).toBe('₹11,000');   // 12000 − 1000 expense
+    expect(D.primes[5].value).toBe('₹14,000');   // all cash received
+    // still a range: no sparkline/delta, and the all-time sub-copy
+    expect(D.primes[2].series).toBeUndefined();
+    expect(D.primes[0].sub).toBe('trips · all time');
+    expect(D.primes[2].sub).toBe('gross · all time');
+    expect(D.primes[5].sub).toBe('received · all time');
   });
 });

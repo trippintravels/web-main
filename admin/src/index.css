@@ -240,7 +240,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-group .rule{height:1px; background:var(--tt-line); flex:1;}
 /* ---- KPI primary ---- */
 /* month switcher above the top-4 cards */
-#dash-root .tt-monthbar{display:flex; align-items:center; gap:10px; margin:0 0 13px; flex-wrap:wrap;}
+#dash-root .tt-monthbar{display:flex; align-items:center; gap:10px; margin:0 0 13px; flex-wrap:wrap; container:tt-monthbar / inline-size;}
 #dash-root .tt-mb-nav{display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-ink-2); border-radius:8px; cursor:pointer; font-size:10px; line-height:1;}
 #dash-root .tt-mb-nav:hover:not(:disabled){border-color:var(--tt-terra); color:var(--tt-terra);}
 #dash-root .tt-mb-nav:disabled{opacity:.35; cursor:default;}
@@ -270,6 +270,9 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-mb-custom .tt-date-skin input[type="date"]{position:absolute; inset:0; width:100%; height:100%; min-width:0; min-height:0;}
 #dash-root .tt-mb-apply{box-sizing:border-box; height:30px; font-size:12px; font-weight:650; color:var(--tt-terra); background:var(--tt-paper); border:1px solid var(--tt-terra); border-radius:8px; padding:0 12px; cursor:pointer;}
 #dash-root .tt-mb-apply:hover{background:var(--tt-cream-2);}
+#dash-root .tt-mb-all{box-sizing:border-box; height:30px; font-size:12px; font-weight:650; color:var(--tt-ink-2); background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:8px; padding:0 12px; cursor:pointer; white-space:nowrap;}
+#dash-root .tt-mb-all:hover{border-color:var(--tt-terra); color:var(--tt-terra);}
+#dash-root .tt-mb-all.on{color:var(--tt-on-accent); background:var(--tt-terra); border-color:var(--tt-terra);}
 #dash-root .tt-mb-clear{display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border:1px solid var(--tt-line); background:var(--tt-paper); color:var(--tt-ink-2); border-radius:8px; cursor:pointer; font-size:11px;}
 #dash-root .tt-mb-clear:hover{border-color:var(--tt-bad); color:var(--tt-bad);}
 #dash-root .tt-mb-err{font-size:12px; color:var(--tt-bad);}
@@ -277,15 +280,21 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
    Apply/✕ button left of the cluster's right edge (keeps it flush with the rightmost tile) */
 #dash-root .tt-mb-err:empty{display:none;}
 #dash-root .tt-mb-note{flex-basis:100%; font-size:12px; color:var(--tt-muted); margin-top:1px; text-align:right;}
-/* Mobile: the inline custom-range cluster (label · two dates · Apply · ✕) is too wide for a
-   phone, so stack it — the label on its own line, the two date fields sharing the next line,
-   then Apply (full-width) + ✕ on the last. Fields grow to a touch-friendly 36px. */
-@media (max-width:560px){
+/* When the month stepper + custom-range cluster no longer fit on ONE line the cluster wraps
+   below — so the moment it would split, stack it the same way the narrow view does: the label
+   on its own line, the two date fields sharing the next, then Apply + All time (+ ✕) on the
+   last, all touch-friendly 36px. This is keyed to the MONTHBAR's own width via a container
+   query (not the viewport), because the sidebar eats viewport width unpredictably — the bar
+   needs ~915px of its own width for one line (more when a range/all ✕ shows), so 920px is the
+   stack threshold. Covers phones too (a ≤560 viewport gives a ≤920 bar). Container queries:
+   Chrome 105+/Safari 16+/Firefox 110+. */
+@container tt-monthbar (max-width:920px){
   #dash-root .tt-mb-custom{margin-left:0; width:100%; row-gap:9px;}
   #dash-root .tt-mb-clabel{flex-basis:100%;}
-  #dash-root .tt-mb-custom .tt-date-skin{flex:1 1 42%; width:auto; height:36px;}
+  #dash-root .tt-mb-custom .tt-date-skin{flex:1 1 47%; width:auto; height:36px;}
   #dash-root .tt-mb-custom .tt-date-face{height:36px;}
   #dash-root .tt-mb-apply{flex:1 1 auto; height:36px;}
+  #dash-root .tt-mb-all{flex:1 1 auto; height:36px;}
   #dash-root .tt-mb-clear{flex:0 0 auto; width:36px; height:36px;}
   #dash-root .tt-mb-note{text-align:left;}
 }

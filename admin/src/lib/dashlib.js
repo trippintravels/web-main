@@ -215,19 +215,22 @@ export function computeD(d, selMonth, range) {
   // after-expenses less expenses dated in the span (a cancellation reverses at its
   // cancelled_at date). No 6-month sparkline or vs-last-month delta applies to a span, so
   // these primes carry neither — buildPrimes hides both when they are absent.
+  // All-time is just an unbounded range ({all:true} with sentinel from/to), so it reuses this
+  // whole path — no sparkline/delta, like any range. The only difference is the tile sub-copy.
   let primeRange = null, rangePrimes = null;
   if (range && range.from && range.to) {
+    const allT = !!range.all;
     // single source of truth for range recognition (shared with the Global Export summary)
     const f = computeRangeFinance({ travel, car, payments, expenses }, range.from, range.to);
     rangePrimes = [
-      { ic:'travel', cls:'terra', label:'Travel bookings', det:'travel', value:String(f.travelCount), sub:'trips in range' },
+      { ic:'travel', cls:'terra', label:'Travel bookings', det:'travel', value:String(f.travelCount), sub: allT?'trips · all time':'trips in range' },
       { ic:'car', cls:'sky', label:'Car bookings', det:'carb', value:String(f.carCount), sub:'incl. '+f.carLinked+' travel-linked' },
-      { ic:'rev', cls:'gold', label:'Revenue', det:'revenue', value: moneyShort(f.revenueGross), sub:'gross · in range' },
+      { ic:'rev', cls:'gold', label:'Revenue', det:'revenue', value: moneyShort(f.revenueGross), sub: allT?'gross · all time':'gross · in range' },
       { ic:'rev', cls:'olive', label:'Net profit', det:'net', value: moneyShort(f.netProfit), sub:'after trip costs' },
       { ic:'rev', cls:'olive', label:'Net after expenses', det:'netexp', value: moneySigned(f.netAfter), sub:'all-in', neg: f.netAfter < 0 },
-      { ic:'pay', cls:'ink', label:'Cash collected', det:'cash', value: moneyShort(f.cashIn), sub:'received · in range' },
+      { ic:'pay', cls:'ink', label:'Cash collected', det:'cash', value: moneyShort(f.cashIn), sub: allT?'received · all time':'received · in range' },
     ];
-    primeRange = { from: range.from, to: range.to };
+    primeRange = { from: range.from, to: range.to, all: allT };
   }
 
   // ---- stats ----

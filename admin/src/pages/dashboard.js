@@ -127,7 +127,7 @@ var root = document.getElementById('dash-root'); if(!root) return;
   function openTileDrawer(which){
     if(!which || !rawData) return;
     var scope = D.primeRange ? { from:D.primeRange.from, to:D.primeRange.to } : { month: D.primeMonth && D.primeMonth.sel };
-    var label = D.primeRange ? (formatHouse(D.primeRange.from)+' – '+formatHouse(D.primeRange.to)) : (D.primeMonth ? D.primeMonth.label : '');
+    var label = D.primeRange ? (D.primeRange.all ? 'All time' : (formatHouse(D.primeRange.from)+' – '+formatHouse(D.primeRange.to))) : (D.primeMonth ? D.primeMonth.label : '');
     openModal({ title:(TILE_TITLE[which]||'Details')+' · '+label, body:tileDetailBody(tileDetail(rawData, scope, which)) });
   }
   function tileDetailBody(d){
@@ -164,15 +164,19 @@ var root = document.getElementById('dash-root'); if(!root) return;
     body += '<div class="tt-td-total"><span>Total</span><span class="'+(d.total<0?'neg':'')+'">'+sgn(d.total)+'</span></div>';
     return body;
   }
-  // The prime tiles scope to EITHER a single month (◀ ▶ stepper) OR a custom date range —
-  // never both at once. customRange holds {from,to} while a range is active; selMonthKey is
-  // the month shown in month-mode (undefined = current), remembered so clearing a range
-  // returns to it. Only the top tiles rescope; the lower stats + charts stay live/current.
-  var customRange = null, selMonthKey;
+  // The prime tiles scope to ONE of three modes, never more than one at a time: a single month
+  // (◀ ▶ stepper), a custom date range, or ALL TIME. customRange holds {from,to} while a range
+  // is active; scopeAll is true in all-time mode; selMonthKey is the month shown in month-mode
+  // (undefined = current), remembered so clearing a range/all returns to it. All-time is just an
+  // unbounded range ({all:true} + sentinel bounds), so it rides the same range plumbing. Only the
+  // top tiles rescope; the lower stats + charts stay live/current.
+  var customRange = null, scopeAll = false, selMonthKey;
+  var ALL_FROM = '0000-01-01', ALL_TO = '9999-12-31';  // sentinels: bound every real + future date
   function buildMonthBar(){
     var pm = D.primeMonth, el = $('month-bar'); if(!el) return;
     var on = !!(customRange && customRange.from && customRange.to);
-    var h = '<div class="tt-mb-month'+(on?' off':'')+'">'
+    var allOn = !!scopeAll;
+    var h = '<div class="tt-mb-month'+(on||allOn?' off':'')+'">'
       +'<button class="tt-mb-nav" id="mb-prev"'+((pm&&pm.prev)?'':' disabled')+' aria-label="Previous month">◀</button>'
       +'<span class="tt-mb-label">'+(pm?pm.label:'')+'</span>'
       +'<button class="tt-mb-nav" id="mb-next"'+((pm&&pm.next)?'':' disabled')+' aria-label="Next month">▶</button>'
@@ -180,22 +184,24 @@ var root = document.getElementById('dash-root'); if(!root) return;
            : (pm&&pm.isCurrent ? '<span class="tt-mb-hint">Showing this month</span>'
                                : '<button class="tt-mb-reset" id="mb-now">Back to this month</button>'))
       +'</div>';
-    h += '<div class="tt-mb-custom'+(on?' on':'')+'">'
-      +'<span class="tt-mb-clabel">'+(on?'Showing custom range':'Custom range')+'</span>'
+    h += '<div class="tt-mb-custom'+(on||allOn?' on':'')+'">'
+      +'<span class="tt-mb-clabel">'+(allOn?'Showing all time':(on?'Showing custom range':'Custom range'))+'</span>'
       +'<input type="date" class="tt-mb-date" id="mb-from" aria-label="From date"'+(customRange&&customRange.from?' value="'+customRange.from+'"':'')+'>'
       +'<span class="tt-mb-dash">–</span>'
       +'<input type="date" class="tt-mb-date" id="mb-to" aria-label="To date"'+(customRange&&customRange.to?' value="'+customRange.to+'"':'')+'>'
       +'<button class="tt-mb-apply" id="mb-apply">'+(on?'Update':'Apply')+'</button>'
-      +(on?'<button class="tt-mb-clear" id="mb-clear" aria-label="Clear custom range">✕</button>':'')
+      +'<button class="tt-mb-all'+(allOn?' on':'')+'" id="mb-all" aria-pressed="'+(allOn?'true':'false')+'">All time</button>'
+      +((on||allOn)?'<button class="tt-mb-clear" id="mb-clear" aria-label="Clear scope">✕</button>':'')
       +'<span class="tt-mb-err" id="mb-err"></span>'
       +'</div>';
-    if(on) h += '<div class="tt-mb-note">Sparkline and delta from previous months are only shown with the month picker.</div>';
+    if(on||allOn) h += '<div class="tt-mb-note">Sparkline and delta from previous months are only shown with the month picker.</div>';
     el.innerHTML = h;
     var p=$('mb-prev'); if(p && pm && pm.prev) p.addEventListener('click', function(){ setMonth(pm.prev); });
     var nx=$('mb-next'); if(nx && pm && pm.next) nx.addEventListener('click', function(){ setMonth(pm.next); });
     var nw=$('mb-now'); if(nw) nw.addEventListener('click', function(){ setMonth(pm.current); });
     var ap=$('mb-apply'); if(ap) ap.addEventListener('click', applyRange);
     var cl=$('mb-clear'); if(cl) cl.addEventListener('click', function(){ setMonth(selMonthKey); });
+    var al=$('mb-all'); if(al) al.addEventListener('click', function(){ if(scopeAll) setMonth(selMonthKey); else setAll(); });
     // Keep From <= To by auto-adjusting rather than erroring: picking From past To drags To
     // up to it (and vice-versa). Dispatch 'input' so the skinned face repaints; that won't
     // re-fire these 'change' handlers, so there's no loop.
@@ -218,14 +224,21 @@ var root = document.getElementById('dash-root'); if(!root) return;
   }
   // recompute the primes from cached data (no refetch); the rest of D is untouched.
   function setMonth(key){
-    selMonthKey = key; customRange = null;
+    selMonthKey = key; customRange = null; scopeAll = false;
     var nd = computeD(rawData, key);
     D.primes = nd.primes; D.primeMonth = nd.primeMonth; D.primeRange = null;
     buildPrimes(); buildMonthBar();
   }
   function setRange(from, to){
-    customRange = { from:from, to:to };
+    customRange = { from:from, to:to }; scopeAll = false;
     var nd = computeD(rawData, selMonthKey, customRange);
+    D.primes = nd.primes; D.primeMonth = nd.primeMonth; D.primeRange = nd.primeRange;
+    buildPrimes(); buildMonthBar();
+  }
+  // All time = an unbounded range; reuses the range path (no sparkline/delta), label "All time".
+  function setAll(){
+    scopeAll = true; customRange = null;
+    var nd = computeD(rawData, selMonthKey, { from:ALL_FROM, to:ALL_TO, all:true });
     D.primes = nd.primes; D.primeMonth = nd.primeMonth; D.primeRange = nd.primeRange;
     buildPrimes(); buildMonthBar();
   }
