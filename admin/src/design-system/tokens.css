@@ -73,6 +73,8 @@
   --tt-neutral-tint:#E4EAF3;            /* neutral chip/badge wash (ink chip, done badge, closed pill) */
   --tt-row-hover:rgba(37,99,201,.05);   /* dense-table row hover */
   --tt-pill-count:rgba(20,28,46,.09);   /* enquiry filter-pill count bubble */
+  --tt-switch-off:#CDD8EA;              /* toggle-switch OFF track */
+  --tt-switch-thumb:#ffffff;            /* toggle-switch knob (light in both themes) */
   --tt-on-accent:#F4F8FF;               /* text on a saturated accent fill (.tt-abtn) */
   --tt-on-ink:#EDF2FB;                  /* text on an ink fill that FLIPS with theme (selected chip) */
   --tt-on-ink-dim:#C9BBA6;              /* dim text on that same flipping ink fill (chip count) */
@@ -152,6 +154,8 @@ html[data-theme="dark"] #dash-root{
   --tt-neutral-tint:oklch(31% 0.012 258);
   --tt-row-hover:oklch(85% 0.02 258 / 0.05);
   --tt-pill-count:oklch(90% 0.01 258 / 0.12);
+  --tt-switch-off:oklch(40% 0.015 258);
+  --tt-switch-thumb:oklch(88% 0.01 258);
   --tt-on-accent:oklch(20% 0.02 238);   /* dark text on the now-bright sea button */
   --tt-on-ink:oklch(22% 0.02 258);      /* selected chip bg flips light → text goes dark */
   --tt-on-ink-dim:oklch(46% 0.02 258);

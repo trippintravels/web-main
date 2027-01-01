@@ -47,11 +47,16 @@ export function renderPayments(main){
     : (b.customer_name || 'Traveller'));
 
   // ---------- form ----------
-  function bookingOptions(type, sel){
-    const list = type === 'car'
+  // a booking is "due" when it has a known, positive outstanding balance (paid and
+  // amount-pending/distance-unknown bookings are excluded from the only-due view).
+  const isDue = (type, b) => { const p = pendingOf(type, b); return p != null && p > 0; };
+  function bookingOptions(type, sel, onlyDue){
+    let list = type === 'car'
       ? state.carb.filter(c => c.origin === 'standalone' && !c.cancelled)
       : (state.travel || []).filter(b => !b.cancelled);
-    return '<option value="">Select booking…</option>' + list.map(b => {
+    if (onlyDue) list = list.filter(b => isDue(type, b));
+    const ph = (onlyDue && list.length === 0) ? 'No bookings due — turn off the filter to see all' : 'Select booking…';
+    return '<option value="">' + esc(ph) + '</option>' + list.map(b => {
       const pend = pendingOf(type, b);
       const tail = pend == null ? ' — amount pending' : (pend <= 0 ? ' — paid' : ' — ' + money(pend) + ' due');
       return '<option value="' + b.id + '"' + (String(b.id) === String(sel) ? ' selected' : '') + '>' + esc(bookingLabel(type, b) + tail) + '</option>';
@@ -70,7 +75,8 @@ export function renderPayments(main){
     const body =
       '<div class="tt-fgrid">' +
         '<label class="tt-field"><span>Against</span><select data-pf="type"><option value="travel"' + (f.type !== 'car' ? ' selected' : '') + '>Travel booking</option><option value="car"' + (f.type === 'car' ? ' selected' : '') + '>Car booking</option></select></label>' +
-        '<label class="tt-field"><span>Booking</span><select data-pf="booking_id">' + bookingOptions(f.type, f.booking_id) + '</select></label>' +
+        '<label class="tt-field"><span>Booking</span><select data-pf="booking_id">' + bookingOptions(f.type, f.booking_id, f.only_due) + '</select></label>' +
+        '<label class="tt-switch"><input type="checkbox" data-pf="only_due"' + (f.only_due ? ' checked' : '') + '><span class="tt-switch-track"><span class="tt-switch-thumb"></span></span><span>Show only due payments</span></label>' +
         '<label class="tt-field"><span>Amount</span><input type="number" min="0" step="1" inputmode="numeric" data-pf="amount" value="' + esc(f.amount == null ? '' : f.amount) + '" placeholder="₹"></label>' +
         '<label class="tt-field"><span>Received on</span><input type="date" data-pf="received_on" value="' + esc(f.received_on || today()) + '"></label>' +
         '<label class="tt-field"><span>Note</span><input type="text" data-pf="note" value="' + esc(f.note || '') + '" placeholder="e.g. advance, UPI"></label>' +
@@ -194,11 +200,11 @@ export function renderPayments(main){
   }
 
   // ---------- wiring ----------
-  function readForm(){ const o = {}; main.querySelectorAll('[data-pf]').forEach(i => o[i.getAttribute('data-pf')] = i.value); return o; }
+  function readForm(){ const o = {}; main.querySelectorAll('[data-pf]').forEach(i => o[i.getAttribute('data-pf')] = i.type === 'checkbox' ? i.checked : i.value); return o; }
   function syncForm(){ if (state.form) Object.assign(state.form, readForm()); }
   function wireChrome(){
     const q = (s) => main.querySelector(s);
-    const add = q('#pm-add'); if (add) add.addEventListener('click', () => { state.form = { type:'travel', booking_id:'', amount:'', received_on: today(), note:'' }; render(); });
+    const add = q('#pm-add'); if (add) add.addEventListener('click', () => { state.form = { type:'travel', booking_id:'', amount:'', received_on: today(), note:'', only_due: true }; render(); });
     const cancel = q('#pm-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
     const save = q('#pm-save'); if (save) save.addEventListener('click', doSave);
     const type = q('[data-pf="type"]'); if (type) type.addEventListener('change', () => { syncForm(); state.form.type = type.value; state.form.booking_id = ''; render(); });
@@ -209,6 +215,14 @@ export function renderPayments(main){
       if (pend != null && pend > 0) { state.form.amount = pend; const a = q('[data-pf="amount"]'); if (a) a.value = pend; }
       const hint = q('#pm-hint'); if (hint) hint.innerHTML = pendingHint(state.form);
       const full = q('#pm-full'); if (full) full.addEventListener('click', () => { if (pend > 0) { state.form.amount = pend; const a = q('[data-pf="amount"]'); if (a) a.value = pend; } });
+    });
+    const due = q('[data-pf="only_due"]'); if (due) due.addEventListener('change', () => {
+      syncForm();                                      // captures the new checkbox state into state.form.only_due
+      if (state.form.booking_id) {                     // drop the selection if the filter now hides it
+        const b = state.form.type === 'car' ? carById(Number(state.form.booking_id)) : travelById(Number(state.form.booking_id));
+        if (state.form.only_due && !(b && isDue(state.form.type, b))) { state.form.booking_id = ''; state.form.amount = ''; }
+      }
+      render();
     });
     const full0 = q('#pm-full'); if (full0) full0.addEventListener('click', () => {
       const b = state.form.type === 'car' ? carById(Number(state.form.booking_id)) : travelById(Number(state.form.booking_id));

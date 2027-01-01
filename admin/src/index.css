@@ -110,6 +110,17 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-checks{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:9px 14px;}
 #dash-root .tt-check{display:flex; align-items:center; gap:8px; font-size:13.5px; color:var(--tt-ink-2); cursor:pointer;}
 #dash-root .tt-check input{width:16px; height:16px; accent-color:var(--tt-terra);}
+/* toggle switch — reusable; first used on the Record-payment "only due" filter. Token-driven
+   so it tracks light/dark, and the row is ≥24px tall for a comfortable tap target on phones. */
+#dash-root .tt-switch{display:inline-flex; align-items:center; gap:10px; cursor:pointer; font-size:13px; font-weight:600; color:var(--tt-ink-2); user-select:none; min-height:24px;}
+#dash-root .tt-switch input{position:absolute; width:1px; height:1px; opacity:0; margin:0; pointer-events:none;}
+#dash-root .tt-switch-track{position:relative; flex:0 0 auto; width:36px; height:20px; border-radius:999px; background:var(--tt-switch-off); transition:background .18s ease;}
+#dash-root .tt-switch-thumb{position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:var(--tt-switch-thumb); box-shadow:0 1px 2px rgba(20,28,46,.28); transition:transform .18s ease;}
+#dash-root .tt-switch input:checked + .tt-switch-track{background:var(--tt-terra);}
+#dash-root .tt-switch input:checked + .tt-switch-track .tt-switch-thumb{transform:translateX(16px);}
+#dash-root .tt-switch input:focus-visible + .tt-switch-track{outline:2px solid var(--tt-focus); outline-offset:2px;}
+/* dropped into a form field grid, it spans the full row and sits under the field it controls */
+#dash-root .tt-fm-bd .tt-fgrid > .tt-switch{grid-column:1 / -1; margin-top:-2px;}
 #dash-root .tt-scrollx{overflow-x:auto;}
 /* Horizontal-scroll affordance: when a table is wider than the screen, fade its content under
    a soft white gradient at whichever edge still hides content — right while more is off-screen
@@ -607,7 +618,11 @@ html.tt-fm-lock, html.tt-fm-lock body{overflow:hidden;}
 #dash-root .tt-fm-hd h2{font-family:var(--tt-serif); font-size:18px; font-weight:600; color:var(--tt-ink); margin:0;}
 #dash-root .tt-fm-x{display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:none; background:transparent; color:var(--tt-muted); border-radius:9px; cursor:pointer; transition:background .12s, color .12s;}
 #dash-root .tt-fm-x:hover{background:var(--tt-cream-2); color:var(--tt-ink);}
-#dash-root .tt-fm-bd{padding:18px; overflow-y:auto; flex:1 1 auto; -webkit-overflow-scrolling:touch;}
+/* overflow-x pinned to hidden: the drawer body is a vertical form and never scrolls
+   sideways, but overflow-y:auto alone makes the spec compute overflow-x to `auto`, so any
+   sub-pixel width quirk (Safari's flex intrinsic sizing on rows like .tt-pmhint) became a
+   phantom horizontal scrollbar + blank gutter. Pinning it kills that in every engine. */
+#dash-root .tt-fm-bd{padding:18px; overflow-x:hidden; overflow-y:auto; flex:1 1 auto; -webkit-overflow-scrolling:touch;}
 #dash-root .tt-fm-bd .tt-fgrid{margin-top:0;}
 /* the customer/passenger block that leads a booking form: fields hug the top, a
    registry hint sits just below (collapsing to nothing when empty), and the whole
