@@ -20,12 +20,18 @@ const KEY_TO_SLUG = {
   expenses:    'expenses',
   settlements: 'settlements',
   moneyflow:   'money-flow',
-  audit:       'audit-logs',   // reached from the account menu, not the sidebar
+  devconsole:  'developers-console',   // reached from the account menu, not the sidebar
 };
 
 const SLUG_TO_KEY = Object.fromEntries(
   Object.entries(KEY_TO_SLUG).map(([k, s]) => [s, k]),
 );
+
+// Old slugs kept resolvable so existing bookmarks still open the right screen; the
+// boot normaliser then rewrites the bar to the canonical path (KEY_TO_SLUG above).
+const SLUG_ALIASES = {
+  'audit-logs': 'devconsole',   // renamed when Audit logs became the Developer's Console
+};
 
 // Every routable screen key, in declaration order.
 export const ROUTE_KEYS = Object.keys(KEY_TO_SLUG);
@@ -44,5 +50,5 @@ export function pathFromKey(key) {
 export function keyFromPath(pathname) {
   const seg = String(pathname || '/').replace(/^\/+/, '').split('/')[0].toLowerCase();
   if (seg === '') return 'dashboard';
-  return SLUG_TO_KEY[seg] || null;
+  return SLUG_TO_KEY[seg] || SLUG_ALIASES[seg] || null;
 }

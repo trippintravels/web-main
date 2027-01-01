@@ -43,7 +43,7 @@ const NAV = [
   { sec:'Finance',        items:[{k:'expenses', ic:'expense', label:'Expenses'},{k:'settlements', ic:'settle', label:'Settlements'},{k:'moneyflow', ic:'rev', label:'How money flows'}] },
 ];
 
-const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, travellers: renderTravellers, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow, audit: renderDevConsole };
+const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, travellers: renderTravellers, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow, devconsole: renderDevConsole };
 let current = 'dashboard';
 
 // Sidebar collapse (desktop): a pinned toggle at the bottom shrinks the sidebar to a 64px
@@ -125,7 +125,7 @@ function buildAccount(){
     + '</button>'
     + '<div class="tt-acct-menu" id="tt-acct-menu" role="menu" hidden>'
     +   '<button type="button" class="tt-acct-item" id="tt-theme-item" role="menuitemcheckbox" aria-checked="' + (currentTheme() === 'dark' ? 'true' : 'false') + '">' + themeItemInner() + '</button>'
-    +   '<button type="button" class="tt-acct-item" id="tt-audit-item" role="menuitem">' + svg(I.code) + '<span>Developer\'s Console</span></button>'
+    +   '<button type="button" class="tt-acct-item" id="tt-devconsole-item" role="menuitem">' + svg(I.code) + '<span>Developer\'s Console</span></button>'
     +   '<div class="tt-acct-sep" role="separator"></div>'
     +   '<a class="tt-acct-item danger" id="tt-logout-item" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
     + '</div>';
@@ -144,12 +144,12 @@ function buildAccount(){
   if (logoutItem) logoutItem.addEventListener('click', () => {
     try { sessionStorage.removeItem('tt.sessionLogged'); } catch (_) { /* ignore */ }
   });
-  const auditItem = document.getElementById('tt-audit-item');
-  if (auditItem) auditItem.addEventListener('click', (e) => {
+  const dcItem = document.getElementById('tt-devconsole-item');
+  if (dcItem) dcItem.addEventListener('click', (e) => {
     e.stopPropagation();
     const m = document.getElementById('tt-acct-menu'); const b = document.getElementById('tt-acct-btn');
     if (m) m.hidden = true; if (b) b.setAttribute('aria-expanded', 'false');
-    navigate('audit');          // reached from the account menu, so it's not a sidebar key
+    navigate('devconsole');     // reached from the account menu, so it's not a sidebar key
   });
   const themeItem = document.getElementById('tt-theme-item');
   if (themeItem) themeItem.addEventListener('click', (e) => {

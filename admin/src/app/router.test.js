@@ -9,7 +9,7 @@ import { keyFromPath, pathFromKey, ROUTE_KEYS } from '@/app/router.js';
 // copy: if the two drift, this list is what forces the slug to be added.
 const EXPECTED_KEYS = [
   'dashboard', 'enquiries', 'travel', 'carb', 'payments', 'travellers', 'cars',
-  'drivers', 'partners', 'expenses', 'settlements', 'moneyflow', 'audit',
+  'drivers', 'partners', 'expenses', 'settlements', 'moneyflow', 'devconsole',
 ];
 
 describe('route map', () => {
@@ -31,6 +31,13 @@ describe('route map', () => {
     expect(pathFromKey('travel')).toBe('/travel-bookings');
     expect(pathFromKey('carb')).toBe('/car-bookings');
     expect(pathFromKey('moneyflow')).toBe('/money-flow');
+    expect(pathFromKey('devconsole')).toBe('/developers-console');
+  });
+
+  test('the old audit-logs slug still resolves (alias), but is not the canonical path', () => {
+    expect(keyFromPath('/audit-logs')).toBe('devconsole');   // old bookmark still opens it
+    expect(keyFromPath('/audit-logs/')).toBe('devconsole');
+    expect(pathFromKey('devconsole')).toBe('/developers-console'); // boot normalises the bar to this
   });
 
   test('a trailing slash is tolerated', () => {
