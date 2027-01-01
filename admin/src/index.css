@@ -221,6 +221,17 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-tab.on svg{color:var(--tt-terra);}
 #dash-root .tt-tab:focus-visible{outline:2px solid var(--tt-focus); outline-offset:2px; border-radius:4px;}
 #dash-root .tt-actions{display:flex; gap:9px; flex:none;}
+/* dashboard status pill (replaces the old Add-expense / New-booking links): danger + count
+   when items need action, green "All set" at zero. Semantic colours only, tinted like a badge. */
+#dash-root .tt-apill{display:inline-flex; align-items:center; gap:7px; font-size:13px; font-weight:650;
+  padding:8px 15px; border-radius:999px; border:1px solid transparent; white-space:nowrap;
+  cursor:pointer; transition:filter .12s;}
+#dash-root .tt-apill:hover{filter:brightness(.97);}
+#dash-root .tt-apill:focus-visible{outline:2px solid var(--tt-terra); outline-offset:2px;}
+#dash-root .tt-apill svg{width:16px; height:16px; flex:none;}
+#dash-root .tt-apill.danger{background:var(--tt-bad-tint); color:var(--tt-bad); border-color:var(--tt-bad-line);}
+#dash-root .tt-apill.ok{background:var(--tt-olive-tint); color:var(--tt-olive-ink); border-color:var(--tt-olive-line);}
+#dash-root .tt-apill.ok svg{color:var(--tt-olive);}
 #dash-root .tt-btn{font-family:inherit; font-size:13px; font-weight:600; border-radius:10px; padding:9px 15px; cursor:pointer;
   border:1px solid transparent; display:inline-flex; align-items:center; gap:7px;}
 #dash-root .tt-btn svg{width:15px; height:15px;}

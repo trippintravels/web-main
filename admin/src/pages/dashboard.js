@@ -22,8 +22,7 @@ const DASH_MAIN = `
           <div class="tt-lede" id="lede"></div>
         </div>
         <div class="tt-actions">
-          <button class="tt-btn ghost" data-nav="expenses">Add expense</button>
-          <button class="tt-btn prim" data-nav="travel">New booking</button>
+          <div class="tt-apill" id="action-pill"></div>
         </div>
       </div>
 
@@ -35,7 +34,7 @@ const DASH_MAIN = `
       <div class="tt-stats" id="stats"></div>
 
       <!-- ACTION REQUIRED -->
-      <div class="tt-card tt-ac" style="margin-top:22px;">
+      <div class="tt-card tt-ac" id="ac-card" style="margin-top:22px;">
         <div class="tt-cardhd">
           <h2>Action required <span class="tt-count" id="ac-count">0</span></h2>
           <span class="tt-link" id="ac-mark">Snooze all</span>
@@ -480,6 +479,19 @@ var root = document.getElementById('dash-root'); if(!root) return;
   buildMonthBar();
   buildStats();
   $('lede').innerHTML = dateStr()+' · <b>'+D.actions.length+' items</b> need action · <b>'+money(pendingTotal)+'</b> pending across '+pendingCount+' bookings.';
+  // Status pill (top-right) — danger + count when items need action, else a green "All set".
+  var _ac = D.actions.length, _pill = $('action-pill');
+  if(_pill){
+    _pill.className = 'tt-apill ' + (_ac ? 'danger' : 'ok');
+    _pill.innerHTML = _ac
+      ? svg(I.alert) + '<span>'+_ac+' action'+(_ac===1?'':'s')+' required</span>'
+      : svg(I.check) + '<span>All set</span>';
+    _pill.setAttribute('role','button'); _pill.setAttribute('tabindex','0');
+    _pill.setAttribute('aria-label', _ac ? ('Jump to '+_ac+' action'+(_ac===1?'':'s')+' required') : 'All caught up — jump to Action required');
+    var _jumpAC = function(){ var c=$('ac-card'); if(c) c.scrollIntoView({ behavior:'smooth', block:'start' }); };
+    _pill.onclick = _jumpAC;
+    _pill.onkeydown = function(e){ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); _jumpAC(); } };
+  }
   renderAC();
   buildActivity();
   buildDep();
