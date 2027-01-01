@@ -29,7 +29,7 @@ admin/src/
 ├── app/            shell, URL client-side router, mount, session, theme (light/dark)
 ├── pages/          one module per screen (dashboard, bookings, payments, …)
 ├── components/     shared UI (modal, sort control, date picker, icon set)
-├── lib/            pure compute (dashboard math, settlement engine, audit formatting, Excel export + writer) — unit-tested
+├── lib/            pure compute (dashboard math, settlement engine, audit formatting, Excel export + global export + styled .xlsx writer) — unit-tested
 ├── api/            fetch client (get/post/patch/del + file upload/fetch/delete)
 ├── export/         the Excel (.xlsx) export drawer flow shared by the list screens
 ├── pdf/            PDF generation (booking confirmations, settlement breakdowns)
@@ -45,11 +45,14 @@ pure logic in `lib/`, `api/` and `app/` is covered by **Vitest** unit tests (`np
 Dashboard, Partners, Cars, Drivers, Car bookings, Travel bookings, Payments, Travellers
 (a customer registry directory), Expenses, Settlements, How money flows (a read-only
 explainer + settlement simulator), and Enquiries (public enquiries forwarded from the
-marketing site's form). An **Audit log** of every mutating action is reached from the
-top-bar account menu (not the sidebar).
+marketing site's form). A **Developer's Console** (at `/developers-console`, reached from
+the top-bar account menu, not the sidebar) holds two tabs: an **Audit log** of every
+mutating action, and a **Global Export** that builds one multi-sheet Excel workbook across
+the admin (a period-scoped finance statement with a summary cover sheet, plus full
+customer/operations registries).
 
 The admin also carries a light/dark theme, clean per-screen URLs (deep-link + refresh
-survive), Excel (.xlsx) export on the list screens, click-to-open read-only detail drawers
+survive), styled Excel (.xlsx) export on the list screens, click-to-open read-only detail drawers
 on the dense list screens, a one-click **WhatsApp reach-out** (free click-to-chat with
 a pre-filled message, on enquiries, travellers and bookings), and a shared **numbered
 pager** on every list screen (the audit log pages server-side; the rest page in-memory).
