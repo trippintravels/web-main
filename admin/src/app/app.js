@@ -13,7 +13,7 @@ import { renderEnquiries } from '@/pages/enquiries.js';
 import { renderExpenses } from '@/pages/expenses.js';
 import { renderSettlements } from '@/pages/settlements.js';
 import { renderMoneyFlow } from '@/pages/moneyflow.js';
-import { renderAuditLogs } from '@/pages/auditlogs.js';
+import { renderDevConsole } from '@/pages/devconsole.js';
 import { setCurrentUser } from '@/app/session.js';
 import { initDatePickers } from '@/components/datepicker.js';
 import { initScrollFades } from '@/components/scrollfade.js';
@@ -43,7 +43,7 @@ const NAV = [
   { sec:'Finance',        items:[{k:'expenses', ic:'expense', label:'Expenses'},{k:'settlements', ic:'settle', label:'Settlements'},{k:'moneyflow', ic:'rev', label:'How money flows'}] },
 ];
 
-const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, travellers: renderTravellers, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow, audit: renderAuditLogs };
+const SCREENS = { dashboard: renderDashboard, partners: renderPartners, cars: renderCars, drivers: renderDrivers, carb: renderCarBookings, travel: renderTravelBookings, payments: renderPayments, travellers: renderTravellers, enquiries: renderEnquiries, expenses: renderExpenses, settlements: renderSettlements, moneyflow: renderMoneyFlow, audit: renderDevConsole };
 let current = 'dashboard';
 
 // Sidebar collapse (desktop): a pinned toggle at the bottom shrinks the sidebar to a 64px
@@ -114,7 +114,7 @@ function buildSidebar(){
 let acctMenuGlobalWired = false;
 // The theme toggle's icon + label name the mode it switches TO (moon → go dark, sun → go light).
 function themeItemInner(){
-  return currentTheme() === 'dark' ? svg(I.sun) + '<span>Light mode</span>' : svg(I.moon) + '<span>Dark mode</span>';
+  return currentTheme() === 'dark' ? svg(I.sun) + '<span>Light Mode</span>' : svg(I.moon) + '<span>Dark Mode</span>';
 }
 function buildAccount(){
   const el = document.getElementById('tt-acct-top'); if (!el) return;
@@ -125,7 +125,7 @@ function buildAccount(){
     + '</button>'
     + '<div class="tt-acct-menu" id="tt-acct-menu" role="menu" hidden>'
     +   '<button type="button" class="tt-acct-item" id="tt-theme-item" role="menuitemcheckbox" aria-checked="' + (currentTheme() === 'dark' ? 'true' : 'false') + '">' + themeItemInner() + '</button>'
-    +   '<button type="button" class="tt-acct-item" id="tt-audit-item" role="menuitem">' + svg(I.audit) + '<span>Audit log</span></button>'
+    +   '<button type="button" class="tt-acct-item" id="tt-audit-item" role="menuitem">' + svg(I.code) + '<span>Developer\'s Console</span></button>'
     +   '<div class="tt-acct-sep" role="separator"></div>'
     +   '<a class="tt-acct-item danger" id="tt-logout-item" href="/cdn-cgi/access/logout" role="menuitem">' + svg(I.logout) + '<span>Logout</span></a>'
     + '</div>';
@@ -235,9 +235,10 @@ export function initApp(){
   window.addEventListener('popstate', () => { show(keyFromPath(location.pathname) || 'dashboard'); });
   // Restore the screen from the URL on load (deep link / refresh); an unrecognised
   // path falls back to the dashboard. replaceState normalises the bar (trailing
-  // slash, bad path) without adding a history entry.
+  // slash, bad path) without adding a history entry. The query string is preserved so
+  // a screen's own in-page state (e.g. the Developers Console ?tab=) survives a refresh.
   const bootKey = keyFromPath(location.pathname) || 'dashboard';
-  history.replaceState({ k: bootKey }, '', pathFromKey(bootKey));
+  history.replaceState({ k: bootKey }, '', pathFromKey(bootKey) + location.search);
   show(bootKey);
   // Cover native date inputs with a cross-browser skin, now and on every later render.
   initDatePickers(document.getElementById('tt-main'));

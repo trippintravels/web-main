@@ -29,9 +29,9 @@ admin/src/
 ├── app/            shell, URL client-side router, mount, session, theme (light/dark)
 ├── pages/          one module per screen (dashboard, bookings, payments, …)
 ├── components/     shared UI (modal, sort control, date picker, icon set)
-├── lib/            pure compute (dashboard math, settlement engine, audit + CSV formatting) — unit-tested
+├── lib/            pure compute (dashboard math, settlement engine, audit formatting, Excel export + writer) — unit-tested
 ├── api/            fetch client (get/post/patch/del + file upload/fetch/delete)
-├── export/         the CSV export drawer flow shared by the two booking screens
+├── export/         the Excel (.xlsx) export drawer flow shared by the list screens
 ├── pdf/            PDF generation (booking confirmations, settlement breakdowns)
 ├── design-system/  design tokens + motion
 └── index.css       component styles (imports the design system)
@@ -49,7 +49,7 @@ marketing site's form). An **Audit log** of every mutating action is reached fro
 top-bar account menu (not the sidebar).
 
 The admin also carries a light/dark theme, clean per-screen URLs (deep-link + refresh
-survive), CSV export on both booking screens, click-to-open read-only detail drawers
+survive), Excel (.xlsx) export on the list screens, click-to-open read-only detail drawers
 on the dense list screens, a one-click **WhatsApp reach-out** (free click-to-chat with
 a pre-filled message, on enquiries, travellers and bookings), and a shared **numbered
 pager** on every list screen (the audit log pages server-side; the rest page in-memory).

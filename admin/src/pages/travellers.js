@@ -11,6 +11,7 @@ import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows } from '@/components/sortui.js';
 import { paginate, wirePagination } from '@/components/pagination.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { promptBookingExport } from '@/export/bookingexport.js';
 import { formatHouse } from '@/lib/datefmt.js';
 import { launchWhatsApp, canWhatsApp } from '@/components/whatsapp.js';
 import { travellerTemplate } from '@/lib/whatsapp.js';
@@ -176,12 +177,17 @@ export function renderTravellers(main){
         if (btn) { btn.disabled = false; btn.textContent = 'Add traveller'; } });
   }
 
-  function renderList(){
-    const list = main.querySelector('#tv-list'); if (!list) return;
+  // the current filtered + sorted traveller rows (shared by the list render and the export).
+  function currentRows(){
     const filtered = state.rows.filter(matches);
-    const rows = state.sort.by === 'revenue'
+    return state.sort.by === 'revenue'
       ? sortRows(filtered, { by: 'amount', dir: state.sort.dir }, { ...SORT_KEYS, amount: c => c._revenue })
       : sortRows(filtered, state.sort, SORT_KEYS);
+  }
+
+  function renderList(){
+    const list = main.querySelector('#tv-list'); if (!list) return;
+    const rows = currentRows();
     const cnt = main.querySelector('#tv-count');
     if (cnt) cnt.textContent = '(' + rows.length + ' of ' + state.rows.length + (state.rows.length === 1 ? ' traveller' : ' travellers') + ')';
     const { slice, html } = paginate(rows, state);
@@ -194,7 +200,9 @@ export function renderTravellers(main){
 
   function render(){
     const actions = (state.rows && !state.err)
-      ? '<div class="tt-actions"><button class="tt-btn prim" id="tv-add">' + svg(I.plus) + 'Add traveller</button></div>'
+      ? '<div class="tt-actions">' +
+          '<button class="tt-btn ghost" id="tv-export"' + (state.rows.length ? '' : ' disabled') + '>' + svg(I.download) + 'Export</button>' +
+          '<button class="tt-btn prim" id="tv-add">' + svg(I.plus) + 'Add traveller</button></div>'
       : '';
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Travellers</h1>' +
       '<div class="tt-lede">The shared customer registry — everyone on a travel or car booking. Click a traveller to see their booking history. Repeat customers link by their phone number.</div></div>' + actions + '</div>';
@@ -223,6 +231,10 @@ export function renderTravellers(main){
     wireSort(main, state.sort, listReset);
     const add = main.querySelector('#tv-add');
     if (add) add.addEventListener('click', () => { state.form = { name:'', phone:'' }; state.detail = null; render(); });
+    const exp = main.querySelector('#tv-export');
+    if (exp && state.rows && state.rows.length) exp.addEventListener('click', () => {
+      promptBookingExport('traveller', { all: state.rows, view: currentRows(), travel: state.travel, carb: state.carb, payments: state.payments });
+    });
     if (state.detail){
       const cl = main.querySelector('#tvd-close'); if (cl) cl.addEventListener('click', () => { state.detail = null; render(); });
       const dw = main.querySelector('#tvd-wa'); if (dw) dw.addEventListener('click', () => { const c = state.rows.find(x => String(x.id) === String(state.detail.id)); if (c) waOpen(c); });

@@ -143,8 +143,9 @@ export function renderAuditLogs(main) {
   }
 
   function render() {
-    let h = '<div class="tt-head"><div><h1 class="tt-h1">Audit log</h1>' +
-      '<div class="tt-lede">Developer activity logs for debugging the app and tracing errors — every action across the admin, newest first.</div></div></div>';
+    // No page <h1> here — this screen is the "Audit logs" tab inside the Developers Console,
+    // which owns the page heading. The lede stays as the tab's intro line.
+    let h = '<div class="tt-lede" style="margin:0 0 16px">Developer activity logs for debugging the app and tracing errors — every action across the admin, newest first.</div>';
     if (state.detail) h += detailDrawer(state.detail);
     h += filterBar();
     h += '<div class="tt-card tt-card-flush"><div class="tt-scrollx"><table class="tt-t">' +

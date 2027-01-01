@@ -171,7 +171,7 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
   background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r-sm);
   box-shadow:0 10px 28px oklch(21% 0.025 258 / 0.16); padding:6px;}
 #dash-root .tt-acct-item{display:flex; align-items:center; gap:10px; width:100%; padding:9px 11px; border:0; border-radius:var(--tt-r-sm);
-  background:none; color:var(--tt-ink-2); text-decoration:none; font-family:inherit; font-size:13.5px; font-weight:500; text-align:left; cursor:pointer;}
+  background:none; color:var(--tt-ink-2); text-decoration:none; font-family:inherit; font-size:13.5px; font-weight:500; text-align:left; white-space:nowrap; cursor:pointer;}
 #dash-root .tt-acct-item svg{width:17px; height:17px; flex:none; opacity:.85;}
 #dash-root .tt-acct-item:hover{background:var(--tt-cream-3);}
 #dash-root .tt-acct-item.danger{color:var(--tt-bad);}
@@ -208,6 +208,18 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-h1{font-family:var(--tt-serif); font-size:30px; line-height:1.05; color:var(--tt-ink); margin:0;}
 #dash-root .tt-lede{font-size:13.5px; color:var(--tt-ink-2); margin-top:8px;}
 #dash-root .tt-lede b{color:var(--tt-terra); font-weight:650;}
+
+/* Underline tabs — matched to care_web's portal nav (flex + bottom hairline; each tab a
+   -1px-overlapping 2px bottom border that turns accent when active, ink text on active/hover,
+   a muted icon). Horizontal-scrolls rather than wraps on narrow phones. */
+#dash-root .tt-tabs{display:flex; gap:22px; border-bottom:1px solid var(--tt-line); margin:0 0 22px; overflow-x:auto; flex-wrap:nowrap; -webkit-overflow-scrolling:touch; scrollbar-width:none;}
+#dash-root .tt-tabs::-webkit-scrollbar{display:none;}
+#dash-root .tt-tab{position:relative; margin-bottom:-1px; display:inline-flex; align-items:center; gap:8px; height:42px; padding:0 2px; white-space:nowrap; background:none; border:0; border-bottom:2px solid transparent; color:var(--tt-ink-2); font-family:inherit; font-size:14.5px; font-weight:500; cursor:pointer; transition:color .18s ease, border-color .18s ease;}
+#dash-root .tt-tab svg{width:17px; height:17px; flex:none; color:var(--tt-muted);}
+#dash-root .tt-tab:hover{color:var(--tt-ink);}
+#dash-root .tt-tab.on{color:var(--tt-ink); border-bottom-color:var(--tt-terra);}
+#dash-root .tt-tab.on svg{color:var(--tt-terra);}
+#dash-root .tt-tab:focus-visible{outline:2px solid var(--tt-focus); outline-offset:2px; border-radius:4px;}
 #dash-root .tt-actions{display:flex; gap:9px; flex:none;}
 #dash-root .tt-btn{font-family:inherit; font-size:13px; font-weight:600; border-radius:10px; padding:9px 15px; cursor:pointer;
   border:1px solid transparent; display:inline-flex; align-items:center; gap:7px;}
@@ -472,6 +484,55 @@ body{margin:0;background:#DCE4F0;-webkit-font-smoothing:antialiased;}
 #dash-root .tt-dinput input{width:76px; font-family:inherit; font-size:13px; padding:7px 9px; border:1px solid var(--tt-terra); border-radius:8px; background:var(--tt-surface); color:var(--tt-ink);}
 #dash-root .tt-dinput input:focus{outline:2px solid var(--tt-focus); outline-offset:1px;}
 #dash-root .tt-empty{padding:26px; text-align:center; color:var(--tt-muted); font-size:13px;}
+/* larger centred empty / placeholder state (e.g. an unbuilt tab) */
+#dash-root .tt-empty-lg{display:flex; flex-direction:column; align-items:center; gap:10px; padding:54px 26px; text-align:center;}
+#dash-root .tt-empty-ic{width:46px; height:46px; display:grid; place-items:center; border-radius:12px; background:var(--tt-surface); border:1px solid var(--tt-line); color:var(--tt-muted);}
+#dash-root .tt-empty-ic svg{width:24px; height:24px;}
+#dash-root .tt-empty-h{font-family:var(--tt-serif); font-size:18px; color:var(--tt-ink);}
+#dash-root .tt-empty-p{font-size:13.5px; color:var(--tt-ink-2); max-width:42ch;}
+
+/* ---- Global Export (Developer's Console, statement-style builder) ---- */
+#dash-root .tt-seg{display:inline-flex; gap:2px; padding:3px; background:var(--tt-surface); border:1px solid var(--tt-line); border-radius:999px; flex:none;}
+#dash-root .tt-seg-btn{border:0; background:none; padding:7px 15px; border-radius:999px; font-family:inherit; font-size:13px; font-weight:600; color:var(--tt-ink-2); cursor:pointer; transition:background .15s ease, color .15s ease;}
+#dash-root .tt-seg-btn:hover{color:var(--tt-ink);}
+#dash-root .tt-seg-btn.on{background:var(--tt-ink); color:var(--tt-paper);}
+/* period controls always stack full-width at every width: the toggle on one row, the range picker
+   on the next — segmented control spans the band, the selects (or From/To) fill the row */
+#dash-root .tt-ge-periodrow{display:flex; flex-direction:column; align-items:stretch; gap:12px;}
+#dash-root .tt-ge-allnote{font-size:13px; color:var(--tt-ink-2);}
+#dash-root .tt-ge-periodband .tt-seg{width:100%; justify-content:space-between;}
+#dash-root .tt-ge-periodband .tt-seg-btn{flex:1; padding-left:6px; padding-right:6px;}
+#dash-root .tt-ge-pinputs{display:flex; gap:12px; width:100%;}
+#dash-root .tt-ge-pinputs .tt-field{flex:1 1 0; min-width:0;}
+#dash-root .tt-ge-pinputs .tt-field select,
+#dash-root .tt-ge-pinputs .tt-field input{width:100%; min-width:0;}
+/* two-column layout: Finance (with the period) on the left, Customer + Operations stacked right */
+#dash-root .tt-ge-layout{display:grid; grid-template-columns:minmax(0,1.12fr) minmax(0,1fr); gap:14px; margin-top:14px; align-items:start;}
+#dash-root .tt-ge-side{display:flex; flex-direction:column; gap:14px;}
+#dash-root .tt-ge-group .tt-group{margin:2px 2px 10px;}
+#dash-root .tt-ge-all{margin-left:auto; font-size:12px; color:var(--tt-ink-2);}
+#dash-root .tt-ge-gnote{font-size:12px; color:var(--tt-ink-2); font-style:italic; white-space:nowrap;}
+/* period band inside the Finance card */
+#dash-root .tt-ge-periodband{margin:0 0 6px; padding:13px 14px; background:var(--tt-surface); border:1px solid var(--tt-line); border-radius:var(--tt-r-sm);}
+#dash-root .tt-ge-periodhdr{display:flex; align-items:baseline; gap:8px; margin-bottom:11px; flex-wrap:wrap;}
+#dash-root .tt-ge-plabel{font-weight:700; font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--tt-ink);}
+@media (max-width:820px){ #dash-root .tt-ge-layout{grid-template-columns:1fr;} }
+#dash-root .tt-ge-ds{padding:9px 8px; border-radius:var(--tt-r-sm); gap:10px;}
+#dash-root .tt-ge-ds:hover{background:var(--tt-surface);}
+#dash-root .tt-ge-ds input{width:16px; height:16px; accent-color:var(--tt-terra); flex:none;}
+#dash-root .tt-ge-ds svg{width:17px; height:17px; flex:none; color:var(--tt-muted);}
+#dash-root .tt-ge-dslabel{flex:1; color:var(--tt-ink); font-weight:500;}
+#dash-root .tt-ge-count{flex:none; min-width:24px; text-align:center; padding:1px 8px; border-radius:999px; background:var(--tt-pill-count); font-size:12px; font-weight:600; color:var(--tt-ink-2);}
+#dash-root .tt-ge-summary{border-bottom:1px solid var(--tt-line); margin-bottom:4px; padding-bottom:11px;}
+#dash-root .tt-ge-foot{display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-top:20px; padding:15px 18px; background:var(--tt-paper); border:1px solid var(--tt-line); border-radius:var(--tt-r);}
+#dash-root .tt-ge-fmeta{flex:1; min-width:180px;}
+#dash-root .tt-ge-fname{font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:13px; color:var(--tt-ink); word-break:break-all;}
+#dash-root .tt-ge-foot .tt-ferr{margin:0; flex:none;}
+#dash-root .tt-ge-foot .tt-btn.prim{display:inline-flex; align-items:center; gap:8px; flex:none;}
+#dash-root .tt-ge-foot .tt-btn.prim svg{width:17px; height:17px;}
+@media (max-width:560px){
+  #dash-root .tt-ge-foot .tt-btn.prim{width:100%; justify-content:center;}
+}
 /* ---- chart ---- */
 #dash-root .tt-legend{display:flex; gap:16px; margin:6px 0 10px; font-size:12px; color:var(--tt-ink-2);}
 #dash-root .tt-legend i{width:9px; height:9px; border-radius:3px; display:inline-block; margin-right:6px; vertical-align:middle;}

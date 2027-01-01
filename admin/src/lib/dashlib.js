@@ -32,6 +32,57 @@ const carAmount = (c) => {
 const sevForDays = (n) => (n == null ? 'low' : n < 0 ? 'high' : n <= 7 ? 'high' : n <= 21 ? 'med' : 'low');
 const expTag = (n) => (n < 0 ? 'Expired ' + Math.abs(n) + 'd' : 'Due in ' + n + ' day' + (n === 1 ? '' : 's'));
 
+// Raw finance figures for a date range [from,to] (YYYY-MM-DD, inclusive) — the same
+// recognition the dashboard's range primes use, but returning plain integer rupees so other
+// callers (the Global Export summary) can reuse it without parsing formatted strings. Pure.
+// Revenue/net are recognised on the DATE a booking becomes fully paid (a cancellation reverses
+// at its cancelled_at); counts are by trip date; expenses by their date, cash by received_on.
+export function computeRangeFinance(d, from, to) {
+  const travel = d.travel || [], car = d.car || [], payments = d.payments || [], expenses = d.expenses || [];
+  const inR = (ds) => ds != null && ds >= from && ds <= to;
+  const travelAmt = (b) => b.booking_amount || 0;
+  const travelNet = (b) => travelAmt(b) - (b.cost_except_car || 0) - (b.car_cost || 0) - (b.commission || 0);
+  const carNet = (c) => { const a = carAmount(c); return a == null ? 0 : a - (c.commission || 0) - (c.toll || 0) - (c.driver_cost || 0); };
+  const bookDate = (b) => b.end_date || b.start_date || dpart(b.created_at);
+  const linkedCar = {}; car.forEach(c => { if (c.origin === 'travel' && c.travel_booking_id) linkedCar[c.travel_booking_id] = c; });
+  const standalone = car.filter(c => c.origin === 'standalone');
+  const payTList = {}, payCList = {};
+  payments.forEach(p => { if (p.travel_booking_id != null) (payTList[p.travel_booking_id] = payTList[p.travel_booking_id] || []).push(p);
+                          if (p.car_booking_id != null) (payCList[p.car_booking_id] = payCList[p.car_booking_id] || []).push(p); });
+  let tc = 0, cc = 0, cl = 0, rG = 0, rN = 0, rExp = 0, rCash = 0;
+  // Net profit split into its two internal "books" exactly as settlelib defines them, so each book
+  // reconciles as gross − its own costs, and travelBook + carBook === netProfit by construction.
+  // The car book holds both own-trip (linked) cars and standalone cars. Also recognised booking
+  // counts and the cash split by booking type — all for the Global Export's deduction summary.
+  let recT = 0, recC = 0, cashT = 0, cashC = 0;
+  let tGross = 0, tCec = 0, tCarCost = 0, tComm = 0;     // travel book
+  let cGross = 0, cComm = 0, cToll = 0, cDrv = 0;        // car book (own-trip + standalone)
+  const nn = (v) => Number(v) || 0;
+  travel.forEach(b => { if (inR(bookDate(b))) tc++; });
+  car.forEach(c => { if (inR(bookDate(c))) { cc++; if (c.origin === 'travel') cl++; } });
+  // one recognised travel booking, applied with sign +1 (recognition) or −1 (cancellation reversal)
+  const applyTravel = (b, sign) => { const lc = linkedCar[b.id], g = travelAmt(b), n = travelNet(b) + (lc ? (carNet(lc) || 0) : 0);
+    rG += sign * g; rN += sign * n; recT += sign;
+    tGross += sign * g; tCec += sign * nn(b.cost_except_car); tCarCost += sign * nn(b.car_cost); tComm += sign * nn(b.commission);
+    if (lc) { cGross += sign * (carAmount(lc) || 0); cComm += sign * nn(lc.commission); cToll += sign * nn(lc.toll); cDrv += sign * nn(lc.driver_cost); } };
+  const applyStandalone = (c, sign) => { const g = carAmount(c) || 0;
+    rG += sign * g; rN += sign * (carNet(c) || 0); recC += sign;
+    cGross += sign * g; cComm += sign * nn(c.commission); cToll += sign * nn(c.toll); cDrv += sign * nn(c.driver_cost); };
+  travel.forEach(b => { const fp = fullPaidDate(travelAmt(b), bookDate(b), payTList[b.id] || []);
+    if (inR(fp)) applyTravel(b, 1);
+    if (b.cancelled && b.cancelled_at && fp) { const cd = String(b.cancelled_at).slice(0, 10); if (inR(cd)) applyTravel(b, -1); } });
+  standalone.forEach(c => { const fp = fullPaidDate(carAmount(c), bookDate(c), payCList[c.id] || []);
+    if (inR(fp)) applyStandalone(c, 1);
+    if (c.cancelled && c.cancelled_at && fp) { const cd = String(c.cancelled_at).slice(0, 10); if (inR(cd)) applyStandalone(c, -1); } });
+  expenses.forEach(e => { if (inR(String(e.date).slice(0, 10))) rExp += (e.amount || 0); });
+  payments.forEach(p => { if (inR(String(p.received_on).slice(0, 10))) { const a = nn(p.amount); rCash += a;
+    if (p.travel_booking_id != null) cashT += a; else if (p.car_booking_id != null) cashC += a; } });
+  return { travelCount: tc, carCount: cc, carLinked: cl, revenueGross: rG, netProfit: rN, expenses: rExp, cashIn: rCash, netAfter: rN - rExp,
+    travelGross: tGross, travelCostExceptCar: tCec, travelCarCost: tCarCost, travelCommission: tComm, travelNet: tGross - tCec - tCarCost - tComm,
+    carGross: cGross, carCommission: cComm, carToll: cToll, carDriver: cDrv, carNet: cGross - cComm - cToll - cDrv,
+    recTravelCount: recT, recCarCount: recC, cashTravel: cashT, cashCar: cashC };
+}
+
 export function computeD(d, selMonth, range) {
   const travel = d.travel || [], car = d.car || [], cars = d.cars || [],
         drivers = d.drivers || [], users = d.users || [], payments = d.payments || [],
@@ -166,29 +217,17 @@ export function computeD(d, selMonth, range) {
   // these primes carry neither — buildPrimes hides both when they are absent.
   let primeRange = null, rangePrimes = null;
   if (range && range.from && range.to) {
-    const from = range.from, to = range.to, inR = (ds) => ds != null && ds >= from && ds <= to;
-    let tc = 0, cc = 0, cl = 0, rG = 0, rN = 0, rExp = 0, rCash = 0;
-    travel.forEach(b => { if (inR(bookDate(b))) tc++; });
-    car.forEach(c => { if (inR(bookDate(c))) { cc++; if (c.origin === 'travel') cl++; } });
-    travel.forEach(b => { const fp = fullPaidDate(travelAmt(b), bookDate(b), payTList[b.id] || []);
-      const lc = linkedCar[b.id], g = travelAmt(b), n = travelNet(b) + (lc ? (carNet(lc) || 0) : 0);
-      if (inR(fp)) { rG += g; rN += n; }
-      if (b.cancelled && b.cancelled_at && fp) { const cd = String(b.cancelled_at).slice(0,10); if (inR(cd)) { rG -= g; rN -= n; } } });
-    standalone.forEach(c => { const a = carAmount(c), fp = fullPaidDate(a, bookDate(c), payCList[c.id] || []), g = a || 0, n = carNet(c) || 0;
-      if (inR(fp)) { rG += g; rN += n; }
-      if (c.cancelled && c.cancelled_at && fp) { const cd = String(c.cancelled_at).slice(0,10); if (inR(cd)) { rG -= g; rN -= n; } } });
-    expenses.forEach(e => { if (inR(String(e.date).slice(0,10))) rExp += (e.amount || 0); });
-    payments.forEach(p => { if (inR(String(p.received_on).slice(0,10))) rCash += (p.amount || 0); });
-    const rNa = rN - rExp;
+    // single source of truth for range recognition (shared with the Global Export summary)
+    const f = computeRangeFinance({ travel, car, payments, expenses }, range.from, range.to);
     rangePrimes = [
-      { ic:'travel', cls:'terra', label:'Travel bookings', det:'travel', value:String(tc), sub:'trips in range' },
-      { ic:'car', cls:'sky', label:'Car bookings', det:'carb', value:String(cc), sub:'incl. '+cl+' travel-linked' },
-      { ic:'rev', cls:'gold', label:'Revenue', det:'revenue', value: moneyShort(rG), sub:'gross · in range' },
-      { ic:'rev', cls:'olive', label:'Net profit', det:'net', value: moneyShort(rN), sub:'after trip costs' },
-      { ic:'rev', cls:'olive', label:'Net after expenses', det:'netexp', value: moneySigned(rNa), sub:'all-in', neg: rNa < 0 },
-      { ic:'pay', cls:'ink', label:'Cash collected', det:'cash', value: moneyShort(rCash), sub:'received · in range' },
+      { ic:'travel', cls:'terra', label:'Travel bookings', det:'travel', value:String(f.travelCount), sub:'trips in range' },
+      { ic:'car', cls:'sky', label:'Car bookings', det:'carb', value:String(f.carCount), sub:'incl. '+f.carLinked+' travel-linked' },
+      { ic:'rev', cls:'gold', label:'Revenue', det:'revenue', value: moneyShort(f.revenueGross), sub:'gross · in range' },
+      { ic:'rev', cls:'olive', label:'Net profit', det:'net', value: moneyShort(f.netProfit), sub:'after trip costs' },
+      { ic:'rev', cls:'olive', label:'Net after expenses', det:'netexp', value: moneySigned(f.netAfter), sub:'all-in', neg: f.netAfter < 0 },
+      { ic:'pay', cls:'ink', label:'Cash collected', det:'cash', value: moneyShort(f.cashIn), sub:'received · in range' },
     ];
-    primeRange = { from, to };
+    primeRange = { from: range.from, to: range.to };
   }
 
   // ---- stats ----

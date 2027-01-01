@@ -9,6 +9,7 @@ import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
 import { paginate, wirePagination } from '@/components/pagination.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { promptBookingExport } from '@/export/bookingexport.js';
 import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: e => [e.date || ''], amount: e => e.amount || 0 };
 
@@ -174,9 +175,12 @@ export function renderExpenses(main){
   }
 
   function render(){
+    const canExport = !!(state.rows && state.rows.length);
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Expenses</h1>' +
       '<div class="tt-lede">Car or travel costs — paid by a partner (then reimbursed) or straight from the pot. Car expenses reduce the car pot, travel expenses the travel pot.</div></div>' +
-      '<div class="tt-actions"><button class="tt-btn prim" id="ex-add">' + svg(I.plus) + 'Add expense</button></div></div>';
+      '<div class="tt-actions">' +
+        '<button class="tt-btn ghost" id="ex-export"' + (canExport ? '' : ' disabled') + '>' + svg(I.download) + 'Export</button>' +
+        '<button class="tt-btn prim" id="ex-add">' + svg(I.plus) + 'Add expense</button></div></div>';
     if (state.form) h += expenseForm(state.form);
     else if (state.detail) h += detailDrawer(state.detail);
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
@@ -197,6 +201,10 @@ export function renderExpenses(main){
   function wireChrome(){
     const q = (s) => main.querySelector(s);
     const add = q('#ex-add'); if (add) add.addEventListener('click', () => { state.form = { date: today(), category:'car' }; render(); });
+    const expBtn = q('#ex-export'); if (expBtn && state.rows && state.rows.length) expBtn.addEventListener('click', () => {
+      const view = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
+      promptBookingExport('expense', { all: state.rows, view, users: state.users });
+    });
     const cancel = q('#ex-cancel'); if (cancel) cancel.addEventListener('click', () => {
       const rd = state.form && state.form._returnDetail;   // opened from the detail drawer → morph back to it
       state.form = null;

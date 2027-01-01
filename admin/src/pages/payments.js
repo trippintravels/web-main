@@ -7,6 +7,7 @@ import { I, svg } from '@/components/icons.js';
 import { sortField, wireSort, sortRows, SORT_OPTS, DEFAULT_SORT } from '@/components/sortui.js';
 import { paginate, wirePagination } from '@/components/pagination.js';
 import { formModal, syncFormModal } from '@/components/formmodal.js';
+import { promptBookingExport } from '@/export/bookingexport.js';
 import { formatHouse } from '@/lib/datefmt.js';
 const SORT_KEYS = { date: p => [p.received_on || ''], amount: p => p.amount || 0 };
 
@@ -180,9 +181,12 @@ export function renderPayments(main){
 
   // ---------- render ----------
   function render(){
+    const canExport = !!(state.rows && state.rows.length);
     let h = '<div class="tt-head"><div><h1 class="tt-h1">Payments</h1>' +
       '<div class="tt-lede">Money received against a travel or car booking. Pending is the booking amount minus payments.</div></div>' +
-      '<div class="tt-actions"><button class="tt-btn prim" id="pm-add">' + svg(I.plus) + 'Record payment</button></div></div>';
+      '<div class="tt-actions">' +
+        '<button class="tt-btn ghost" id="pm-export"' + (canExport ? '' : ' disabled') + '>' + svg(I.download) + 'Export</button>' +
+        '<button class="tt-btn prim" id="pm-add">' + svg(I.plus) + 'Record payment</button></div></div>';
     if (state.form) h += paymentForm(state.form);
     else if (state.detail) h += detailDrawer(state.detail);
     if (state.err) h += '<div class="tt-card"><div class="tt-empty" style="color:var(--tt-bad)">' + esc(state.err) + '</div></div>';
@@ -205,6 +209,10 @@ export function renderPayments(main){
   function wireChrome(){
     const q = (s) => main.querySelector(s);
     const add = q('#pm-add'); if (add) add.addEventListener('click', () => { state.form = { type:'travel', booking_id:'', amount:'', received_on: today(), note:'', only_due: true }; render(); });
+    const expBtn = q('#pm-export'); if (expBtn && state.rows && state.rows.length) expBtn.addEventListener('click', () => {
+      const view = sortRows(state.rows.filter(matches), state.sort, SORT_KEYS);
+      promptBookingExport('payment', { all: state.rows, view, travel: state.travel, carb: state.carb, payments: state.rows });
+    });
     const cancel = q('#pm-cancel'); if (cancel) cancel.addEventListener('click', () => { state.form = null; render(); });
     const save = q('#pm-save'); if (save) save.addEventListener('click', doSave);
     const type = q('[data-pf="type"]'); if (type) type.addEventListener('change', () => { syncForm(); state.form.type = type.value; state.form.booking_id = ''; render(); });
